@@ -1,0 +1,49 @@
+# Dataset y modelos entrenados: pesan mucho y no van al repo, pero quedan
+# en disco (data/ y models/ existen localmente, solo no se versionan).
+/data/
+/models/
+/prueba/
+
+# Fotos capturadas en vivo por probar_modelo.py -- son de personas reales,
+# no van al repo. Quedan en disco, solo no se versionan.
+/capturas/
+
+
+# Copia archivada de clips/dataset viejos -- son datos, no código, mismo
+# criterio que /data/ de arriba: pesan mucho y no van al repo.
+/dataARCHIVADO/
+
+# Gráficas generadas por scripts/train.py
+/outputs/*.png
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# Editor / OS
+.vscode/
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# App web (React + Vite)
+/web/node_modules/
+/web/dist/
+
+# Entorno virtual de WSL (probado localmente, no es parte del repo)
+/.venv-wsl/
+
+# PID del server en vivo (lo usa server/watchdog.sh) -- runtime, no es parte del repo
+/server/.server.pid
+
+# Assets del avatar 3D abandonado (experimento descartado, "quita todo") --
+# pesan cientos de MB/GB (Blender, .glb) y no son parte de la app actual.
+/tools/
+/web/public/models/
+
+# Archivos temporales de Office (documento abierto)
+~$*

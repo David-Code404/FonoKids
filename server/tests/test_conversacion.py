@@ -1,0 +1,99 @@
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import conversacion as cv  # noqa: E402
+
+
+class PlanificadorTest(unittest.TestCase):
+    def test_empieza_con_calentamiento_y_sin_objetivos(self):
+        p = cv.siguiente_pregunta([])
+        self.assertEqual(p["id"], "c0")
+        self.assertEqual(p["objetivos"], [])
+        self.assertNotIn("dibujo", p)          # sin dibujos: la conversación es hablada
+
+    def test_sigue_con_las_imagenes_por_categoria_de_sonido(self):
+        h = [{"id": "c0"}]
+        vistos = []
+        while True:
+            p = cv.siguiente_pregunta(h)
+            if p.get("fin"):
+                break
+            vistos.append((p["fonema"], p["objetivos"][0]["palabra"]))
+            self.assertTrue(p.get("imagen"))                       # cada pregunta trae su imagen
+            h.append({"id": p["id"], "fonema": p["fonema"], "hallo_palabra": True})
+        self.assertEqual(len(vistos), 6)                          # solo las 6 más importantes
+        self.assertEqual(len({w for _, w in vistos}), len(vistos))   # ninguna palabra se repite
+        for fon in ("r", "ɾ", "s", "l", "p"):
+            self.assertLessEqual(sum(1 for f, _ in vistos if f == fon), 5)
+        self.assertEqual({f for f, _ in vistos}, {"r", "ɾ", "s", "l", "p"})
+
+    def test_si_no_dice_la_palabra_pasa_a_la_siguiente_imagen(self):
+        h = [{"id": "c0"}]
+        p1 = cv.siguiente_pregunta(h)
+        h.append({"id": p1["id"], "fonema": p1["fonema"], "hallo_palabra": False, "dijo_no": True})
+        p2 = cv.siguiente_pregunta(h)
+        self.assertNotEqual(p2["id"], p1["id"])                    # no repite la misma imagen
+
+    def test_termina(self):
+        h, n = [], 0
+        while not cv.siguiente_pregunta(h).get("fin"):
+            p = cv.siguiente_pregunta(h)
+            h.append({"id": p["id"], "fonema": p["fonema"], "hallo_palabra": False})
+            n += 1
+            self.assertLess(n, 60)
+        self.assertEqual(n, 1 + 6)                                 # el saludo y 6 imágenes
+
+    def test_encuentra_la_palabra_aunque_diga_diminutivo_o_plural(self):
+        o = [{"palabra": "perro", "fonema": "r"}]
+        self.assertEqual(cv.buscar_objetivos("es un perrito muy lindo", o)[0]["dicha"], "perrito")
+        self.assertEqual(cv.buscar_objetivos("tengo dos perros", o)[0]["dicha"], "perros")
+        self.assertEqual(cv.buscar_objetivos("me gusta el gato", o), [])
+        self.assertEqual(cv.buscar_objetivos("tengo siete años", [{"palabra": "años", "fonema": "ɲ"}])[0]["dicha"], "años")   # la ñ no se pierde
+        self.assertEqual(cv.buscar_objetivos("me gusta la sandía", [{"palabra": "sandía", "fonema": "s"}])[0]["dicha"], "sandía")
+        # el reconocedor escribió mal la palabra: se analiza la que el niño quería decir
+        self.assertEqual(cv.buscar_objetivos("me gusta la sandila", [{"palabra": "sandía", "fonema": "s"}])[0]["dicha"], "sandía")
+
+    def test_detecta_que_dijo_no(self):
+        self.assertTrue(cv.dijo_no("No sé"))
+        self.assertTrue(cv.dijo_no(""))
+        self.assertFalse(cv.dijo_no("un perro"))
+
+
+class PalabrasMalDichasTest(unittest.TestCase):
+    FON = {"pato": ["p", "a", "t", "o"], "pera": ["p", "e", "ɾ", "a"], "perro": ["p", "e", "r", "o"], "leon": ["l", "e", "o", "n"], "lobo": ["l", "o", "b", "o"]}
+    norm = staticmethod(lambda f: (f or "").replace("ː", ""))
+
+    def _f(self, w):
+        return self.FON[w]
+
+    def test_encuentra_la_palabra_aunque_la_diga_mal(self):
+        objs = [{"palabra": "pera", "fonema": "ɾ"}, {"palabra": "perro", "fonema": "r"}]
+        c = cv.buscar_intentos(["m", "e", "p", "e", "a"], objs, self._f, self.norm)
+        self.assertEqual(c["palabra"], "pera")
+        self.assertEqual(c["ventana"], ["p", "e", "a"])           # le faltó la R
+
+    def test_no_inventa_una_palabra_si_no_se_parece(self):
+        objs = [{"palabra": "pato", "fonema": "p"}]
+        self.assertIsNone(cv.buscar_intentos(["k", "s", "m", "u", "u"], objs, self._f, self.norm))
+
+    def test_si_ya_se_entendio_una_palabra_no_la_confunde_con_otra(self):
+        objs = [{"palabra": "leon", "fonema": "l"}, {"palabra": "lobo", "fonema": "l"}]
+        ya = [{"palabra": "leon"}]
+        self.assertIsNone(cv.buscar_intentos(["l", "e", "o", "n"], [objs[1]], self._f, self.norm, ya_halladas=ya))
+
+    def test_dos_palabras_una_bien_y_otra_mal(self):
+        objs = [{"palabra": "pera", "fonema": "ɾ"}, {"palabra": "perro", "fonema": "r"}]
+        ya = [{"palabra": "pera"}]
+        c = cv.buscar_intentos(["p", "e", "ɾ", "a", "i", "p", "e", "d", "o"], objs, self._f, self.norm, ya_halladas=ya)
+        self.assertEqual(c["palabra"], "perro")
+
+    def test_los_diptongos_cuentan_como_dos_sonidos(self):
+        objs = [{"palabra": "pato", "fonema": "p"}]
+        c = cv.buscar_intentos(["p", "aʊ", "t", "o"], objs, self._f, self.norm)
+        self.assertIsNotNone(c)
+
+
+if __name__ == "__main__":
+    unittest.main()
