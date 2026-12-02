@@ -38,7 +38,7 @@ function analizarPalabra(r, hallazgos) {
   // confianza: cuántas fuentes opinan y cuántas coinciden (puntajes por sonido, clasificador entrenado, boca)
   const votos = [];
   if (!sinMedir) votos.push(mal || alerta ? 0 : 1);
-  if (modelo) votos.push(modelo.es_correcto ? 1 : 0);
+  if (modelo && !modelo.generico) votos.push(modelo.es_correcto ? 1 : 0);      // la opinión genérica (niños de Mendeley) solo orienta: no vota
   if (boca !== null) votos.push(boca >= 0.5 ? 1 : 0);
   const aFavor = votos.filter((v) => v === votos[0]).length;
   const confianza = sinMedir ? "Baja" : votos.length >= 2 && aFavor === votos.length ? "Alta" : votos.length >= 2 && aFavor > votos.length / 2 ? "Media" : votos.length === 1 ? "Media" : "Baja";
@@ -75,8 +75,9 @@ export default function Resumen({ respuestas, hallazgos, nombre }) {
 
   // audio
   const claridades = filas.map((f) => f.claridad).filter((x) => x !== null);
-  const conModelo = filas.filter((f) => f.modelo);
-  const audio = { analizadas: filas.filter((f) => !f.sinMedir).length, claridad: prom(claridades), clasifOk: conModelo.filter((f) => f.modelo.es_correcto).length, clasifN: conModelo.length };
+  const conModelo = filas.filter((f) => f.modelo && !f.modelo.generico);
+  const conGenerico = filas.filter((f) => f.modelo && f.modelo.generico);
+  const audio = { generN: conGenerico.length, generOk: conGenerico.filter((f) => f.modelo.es_correcto).length, analizadas: filas.filter((f) => !f.sinMedir).length, claridad: prom(claridades), clasifOk: conModelo.filter((f) => f.modelo.es_correcto).length, clasifN: conModelo.length };
   // video
   const conLabios = filas.filter((f) => f.labios);
   const conBoca = filas.filter((f) => f.boca !== null);
@@ -207,6 +208,7 @@ export default function Resumen({ respuestas, hallazgos, nombre }) {
             <li>Palabras que se entendieron y se pudieron medir: <b>{audio.analizadas}</b> de {filas.length}</li>
             <li>Sonidos que salieron con buena claridad: <b>{audio.claridad === null ? "—" : `${Math.round(audio.claridad * 100)} %`}</b></li>
             <li>Segunda opinión (modelo entrenado con grabaciones del proyecto): <b>{audio.clasifN ? `${audio.clasifOk} de ${audio.clasifN} correctas` : "sin opinión"}</b></li>
+            {audio.generN > 0 && <li>Opinión extra para palabras sin modelo propio (modelo entrenado con niños de Mendeley): <b>{audio.generOk} de {audio.generN} correctas</b> <small>(acierta cerca del 70 %: solo orienta)</small></li>}
             <li>Palabras con posible dificultad: <b>{nMal}</b>{nDud ? ` (y ${nDud} a revisar)` : ""}</li>
             <li>Cada sonido de la palabra se ve en casillas de colores en su fila (verde bien, amarillo dudoso, rojo flojo).</li>
           </ul>

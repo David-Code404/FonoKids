@@ -399,7 +399,7 @@ function Fila({ r, hallazgos }) {
         )}
         {alerta && <p className="ses-mini">El sonido {sosp.fonema ? `/${sosp.fonema}/` : "más débil"} salió con poca claridad (puntaje {sosp.gop_min}). No es un error confirmado.</p>}
         {exactitud !== null && <p className="ses-exa"><b>{exactitud} %</b> de los sonidos con buena claridad</p>}
-        {modelo && <p className="ses-mini">Clasificador entrenado: <b>{modelo.es_correcto ? "correcta" : "incorrecta"}</b> ({Math.round(modelo.prob * 100)} %)</p>}
+        {modelo && <p className="ses-mini">{modelo.generico ? "Opinión extra (niños de Mendeley, orienta)" : "Clasificador entrenado"}: <b>{modelo.es_correcto ? "correcta" : "incorrecta"}</b> ({Math.round(modelo.prob * 100)} %)</p>}
       </div>
       <div className="ses-col">
         <Sello tipo={audioVeredicto[0]}>{audioVeredicto[1]}</Sello>

@@ -89,7 +89,7 @@ export default function Informe({ hallazgos, resumido = false }) {
                     return (
                       <tr key={f.palabra} className={cls}>
                         <td><b>{f.palabra}</b></td>
-                        <td>{f.audio ? `${f.audio.es_correcto ? "correcta" : "incorrecta"} (${Math.round(f.audio.prob * 100)} %)` : "—"}</td>
+                        <td>{f.audio ? `${f.audio.es_correcto ? "correcta" : "incorrecta"} (${Math.round(f.audio.prob * 100)} %)${f.audio.generico ? " · genérico" : ""}` : "—"}</td>
                         <td>{f.boca !== null ? `${f.boca >= 0.5 ? "bien dicha" : "mal dicha"} (${Math.round((f.boca >= 0.5 ? f.boca : 1 - f.boca) * 100)} %)` : "—"}</td>
                         <td>{f.labios ? `apertura ${f.labios.apertura_max.toFixed(2)}, ancho ${f.labios.ancho_medio.toFixed(2)}` : "—"}</td>
                         <td>{f.gop === "mal" ? "posible error" : "sin error"}</td>
