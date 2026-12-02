@@ -370,7 +370,7 @@ def registrar(app, deps):
                             h_["modelo_entrenado"] = mod
                         gop = (h_.get("sospecha") or {}).get("gop_min")
                         gop_ok = gop is not None and gop >= FUSION_GOP_OK
-                        con_clasif = bool(mod and mod.get("es_correcto") and mod.get("prob", 0) >= FUSION_PROB_CLASIF)
+                        con_clasif = bool(mod and not mod.get("generico") and mod.get("es_correcto") and mod.get("prob", 0) >= FUSION_PROB_CLASIF)
                         motivo = None
                         if exacto and gop_ok:
                             motivo = "el reconocedor entendió la palabra y el puntaje del sonido evaluado es bueno"

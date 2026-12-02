@@ -238,7 +238,11 @@ def clasificar_palabra(onda, t0, t1, palabra, deps, sr=SR):
     try:
         _escribir_wav(ruta, clip)
         r = f(ruta, base)
-        return {"clase": r["clase_predicha"], "prob": round(r["prob"], 2), "es_correcto": bool(r["es_correcto"])} if r else None
+        if r:
+            return {"clase": r["clase_predicha"], "prob": round(r["prob"], 2), "es_correcto": bool(r["es_correcto"])}
+        g = deps.get("clasificar_generico")         # la palabra no está entre las entrenadas: opinión genérica de un modelo entrenado con niños (Mendeley)
+        r = g(ruta) if g else None
+        return {"clase": r["clase_predicha"], "prob": round(r["prob"], 2), "es_correcto": bool(r["es_correcto"]), "generico": True} if r else None
     except Exception:
         return None
     finally:

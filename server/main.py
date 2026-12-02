@@ -869,6 +869,34 @@ def _score_word_in_sentence(audio_path, frase, palabra):
         return None
 
 
+_MEND = {"modelo": None, "intentado": False}
+
+
+def _classify_generico(audio_path):
+    """Opinión GENÉRICA (sirve para cualquier palabra): regresión logística sobre el embedding de wav2vec2, entrenada con los audios de niños del dataset de Mendeley
+    (models/errores_mendeley.joblib). Acierto en validación por grupos: 69 % (correcta o error). Solo se usa como opinión extra, nunca decide."""
+    if not _MEND["intentado"]:
+        _MEND["intentado"] = True
+        ruta = os.path.join(BASE_DIR, "models", "errores_mendeley.joblib")
+        try:
+            import joblib
+            _MEND["modelo"] = joblib.load(ruta)["binario"] if os.path.exists(ruta) else None
+        except Exception as e:
+            print(f"[AVISO] No se pudo cargar el modelo de niños de Mendeley ({e}).")
+    m = _MEND["modelo"]
+    if m is None or audio_path is None:
+        return None
+    try:
+        emb = extract_embedding(audio_path, _state["audio_model"], _state["audio_feature_extractor"], DEVICE)
+        pr = m.predict_proba(np.asarray(emb).reshape(1, -1))[0]
+        clases = list(m.classes_)
+        i = int(np.argmax(pr))
+        return {"clase_predicha": clases[i], "prob": float(pr[i]), "es_correcto": clases[i] == "correcta"}
+    except Exception as e:
+        print(f"[AVISO] Falló el modelo de niños de Mendeley ({e}).")
+        return None
+
+
 def _classify_audio(audio_path, palabra):
     clf = _state["audio_clf"]
     if clf is None or audio_path is None or not palabra:
@@ -1372,12 +1400,12 @@ def _labios_de(landmarks_por_frame, tam=None):
             "variacion_ancho": round((max(anch) - min(anch)) / anch_med, 3) if anch_med else None, "cuadros": len(landmarks_por_frame), "con_cara": len(aper)}
 
 
-def _clasificar_frames(frames, p, clases, en_modelo=True):
+def _clasificar_frames(frames, p, clases, en_modelo=True, landmarks=None):
     """Opinión del modelo visual (TCN + Conformer, solo cara completa) sobre UNA palabra, a partir de los cuadros de su video."""
     if len(frames) < MIN_FRAMES_VALID:
         return {"valid": False, "en_modelo": en_modelo, "reason": f"toma muy corta ({len(frames)} cuadros)"}
 
-    landmarks_por_frame = detect_landmarks_batch(_state["landmarker"], frames)
+    landmarks_por_frame = landmarks if landmarks is not None else detect_landmarks_batch(_state["landmarker"], frames)
     positions, detected, ultimo = [], 0, None
     for lm in landmarks_por_frame:
         v = normalize_face_landmarks(lm) if lm is not None else None
@@ -1411,6 +1439,9 @@ def _clasificar_frames(frames, p, clases, en_modelo=True):
     }
 
 
+_CACHE_LM = {"ruta": None, "lm": {}}      # landmarks ya calculados de UN video subido (instante en ms -> puntos): las ventanas de palabras vecinas se cruzan y no se repiten
+
+
 def _opinion_visual_tramo(ruta_video, t0, t1, palabra):
     """Opinión del TCN + Conformer sobre la boca en el tramo [t0, t1] (segundos) de un VIDEO SUBIDO, para una palabra que el modelo conoce.
     Devuelve {prob_correcto, clase, prob, ...} o None si el modelo no conoce la palabra, el archivo no tiene video o no se vio la cara."""
@@ -1425,8 +1456,9 @@ def _opinion_visual_tramo(ruta_video, t0, t1, palabra):
             return None
         # El modelo visual se entrenó con tomas de ~2,4 s (≈60 cuadros): con solo el tramo de la palabra (0,5 s) se equivoca. Se le da una ventana de 2,4 s centrada en la palabra.
         centro = (t0 + t1) / 2.0
-        ini, fin = max(0.0, centro - 1.2), centro + 1.2
-        frames = []
+        # Palabra que el modelo no conoce: solo se miden los labios, basta el tramo de la palabra (antes se analizaban 2,4 s por cada palabra y un video de 36 s tardaba 14 minutos).
+        ini, fin = (max(0.0, centro - 1.2), centro + 1.2) if en_modelo else (max(0.0, centro - max((t1 - t0) / 2 + 0.15, 0.4)), centro + max((t1 - t0) / 2 + 0.15, 0.4))
+        frames, instantes = [], []
         # Se avanza cuadro a cuadro (sin saltar con «seek»: los .webm grabados en el navegador no siempre lo permiten) y solo se decodifica el tramo pedido.
         vueltas, ultimo_t, quietos = 0, -1.0, 0
         while len(frames) < 300:
@@ -1449,11 +1481,20 @@ def _opinion_visual_tramo(ruta_video, t0, t1, palabra):
             if w > MAX_FRAME_WIDTH:
                 frame = cv2.resize(frame, (MAX_FRAME_WIDTH, round(h * MAX_FRAME_WIDTH / w)), interpolation=cv2.INTER_AREA)
             frames.append(frame)
+            instantes.append(int(round(t * 1000)))
     finally:
         cap.release()
     if not frames:
         return None
-    r = _clasificar_frames(frames, p, clases, en_modelo)
+    if _CACHE_LM["ruta"] != ruta_video:
+        _CACHE_LM["ruta"], _CACHE_LM["lm"] = ruta_video, {}
+    nuevos = [i for i, k in enumerate(instantes) if k not in _CACHE_LM["lm"]]
+    if nuevos and len(frames) >= MIN_FRAMES_VALID:
+        calculados = detect_landmarks_batch(_state["landmarker"], [frames[i] for i in nuevos])
+        for i, lm in zip(nuevos, calculados):
+            _CACHE_LM["lm"][instantes[i]] = lm
+    lms = [_CACHE_LM["lm"].get(k) for k in instantes] if len(frames) >= MIN_FRAMES_VALID else None
+    r = _clasificar_frames(frames, p, clases, en_modelo, landmarks=lms)
     if not r or not r.get("valid"):
         return None
     if not en_modelo:
@@ -2668,7 +2709,7 @@ evaluacion_api.registrar(app, {
     "modelo_listo": lambda: _state["audio_model"] is not None,
     "texto_a_fonemas": _texto_a_fonemas,
     "transcribir_es": _asr_es.transcribir,
-    "transcribir_conv": _transcribir_conv, "transcribir_conf": _asr_whisper.transcribir_con_confianza, "clasificar_audio": _classify_audio, "opinion_visual": _opinion_visual_tramo,
+    "transcribir_conv": _transcribir_conv, "transcribir_conf": _asr_whisper.transcribir_con_confianza, "clasificar_generico": _classify_generico, "clasificar_audio": _classify_audio, "opinion_visual": _opinion_visual_tramo,
     "puntuar_en_frase": _score_word_in_sentence,
 })
 
