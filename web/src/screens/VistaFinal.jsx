@@ -94,7 +94,7 @@ export default function VistaFinal({ hallazgos, archivo, duracion, respuestas = 
         </div>
       </div>}
 
-      <Informe hallazgos={hallazgos} resumido={modoSesion} />
+      {!modoSesion && <Informe hallazgos={hallazgos} resumido={false} />}
       {!modoSesion && <Forma hallazgos={hallazgos} archivo={archivo} medio={medio} alIr={ir} />}
 
       {!modoSesion && <section className="vf-importa">

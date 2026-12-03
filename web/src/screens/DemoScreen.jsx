@@ -67,9 +67,8 @@ export default function DemoScreen() {
   return (
     <Marco paso={3}>
       <div className="conv-resultados conv-ancho">
-        <h2>Demostración con datos sintéticos</h2>
-        <p className="conv-sub">Grabaciones reales del proyecto: en las 4 primeras filas el audio y el video son de la misma toma; en las 2 últimas solo se guardó el audio (la persona dijo «opa» y «gobo» a propósito).</p>
-        <p className="conv-aviso-demo">ℹ Son grabaciones de adultos del proyecto (no de niños): sirven para ver cómo funciona el informe.</p>
+        <h2>Demostración</h2>
+        <p className="conv-aviso-demo">ℹ Grabaciones de adultos del proyecto, para ver cómo funciona el informe (en «sopa» y «globo» se dijo mal a propósito).</p>
         {error && <p className="conv-error">{error}</p>}
         {!listo && !error && <p className="conv-centro">{estado}</p>}
         {listo && <div className="informe-hoja"><VistaFinal hallazgos={hallazgos} archivo={null} duracion={null} respuestas={respuestas} /></div>}

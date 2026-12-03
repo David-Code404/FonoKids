@@ -116,121 +116,6 @@ function VideoLabios({ url, puntos }) {
   );
 }
 
-// Plantilla de los labios: promedio de las grabaciones CORRECTAS de esa palabra (los datos con los que se entrenó el TCN + Conformer). Se pide una vez por palabra.
-const _plantillas = new Map();
-function usePlantilla(palabra) {
-  const [p, setP] = useState(undefined);
-  useEffect(() => {
-    let vivo = true;
-    const k = norm(palabra);
-    const ya = _plantillas.get(k);
-    if (ya !== undefined) { setP(ya); return undefined; }
-    fetch(`${getServerUrl().replace(/\/$/, "")}/plantilla_labios?palabra=${encodeURIComponent(k)}`).then((r) => r.json()).then((j) => {
-      const v = j.existe ? j : null;
-      _plantillas.set(k, v);
-      if (vivo) setP(v);
-    }).catch(() => { if (vivo) setP(null); });
-    return () => { vivo = false; };
-  }, [palabra]);
-  return p;
-}
-
-// Dibuja una boca (20 puntos: 12 del labio exterior y 8 del interior) en un lienzo, con el mismo tamaño para todas (así se pueden comparar).
-const MEDIO_Y = 0.9;      // altura típica de la boca respecto de los ojos (en distancias entre ojos): se resta para centrarla
-
-// Curva suave cerrada que pasa cerca de los puntos (se ve como un labio, no como una poligonal).
-function trazoSuave(g, P) {
-  const n = P.length, mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-  const m0 = mid(P[n - 1], P[0]);
-  g.moveTo(m0[0], m0[1]);
-  for (let i = 0; i < n; i++) { const m = mid(P[i], P[(i + 1) % n]); g.quadraticCurveTo(P[i][0], P[i][1], m[0], m[1]); }
-  g.closePath();
-}
-
-// Dibuja una boca con los 20 puntos (12 del labio exterior, 8 del interior): labios rellenos, interior oscuro y dientes. `solo` = solo el contorno (para encimar dos bocas).
-function dibujarBoca(g, W, H, pts, color, solo = false, grosor = 3) {
-  if (!pts) return;
-  const esc = W * 1.15;       // los valores van normalizados por la distancia entre los ojos; la boca mide ~0.5
-  const P = pts.map((q) => [W / 2 + q[0] * esc, H / 2 + (q[1] - MEDIO_Y) * esc]);
-  const ext = P.slice(0, 12), int_ = P.slice(12, 20);
-  if (!solo) {
-    g.beginPath(); trazoSuave(g, ext);
-    const gr = g.createLinearGradient(0, H * 0.3, 0, H * 0.75);
-    gr.addColorStop(0, "#e98b94"); gr.addColorStop(1, "#c9556a");
-    g.fillStyle = gr; g.fill();
-    g.save();
-    g.beginPath(); trazoSuave(g, int_); g.clip();
-    const ys = int_.map((p) => p[1]), y0 = Math.min(...ys), y1 = Math.max(...ys);
-    g.fillStyle = "#3a1118"; g.fillRect(0, y0 - 2, W, y1 - y0 + 4);
-    g.fillStyle = "#f7f3ec"; g.fillRect(0, y0 - 2, W, (y1 - y0) * 0.38 + 2);     // dientes de arriba
-    g.restore();
-  }
-  g.lineJoin = "round"; g.lineWidth = grosor; g.strokeStyle = color;
-  g.beginPath(); trazoSuave(g, ext); g.stroke();
-  g.lineWidth = Math.max(1.5, grosor - 1);
-  g.beginPath(); trazoSuave(g, int_); g.stroke();
-  if (solo) { g.fillStyle = color; for (const q of P) { g.beginPath(); g.arc(q[0], q[1], 2.6, 0, 6.3); g.fill(); } }
-}
-
-function LienzoBoca({ titulo, color, cuadro, otro, etiqueta }) {
-  const c = useRef(null);
-  useEffect(() => {
-    const cv = c.current;
-    if (!cv) return;
-    const g = cv.getContext("2d");
-    const fondo = g.createLinearGradient(0, 0, 0, cv.height);
-    fondo.addColorStop(0, "#17405c"); fondo.addColorStop(1, "#0b1f31");
-    g.fillStyle = fondo; g.fillRect(0, 0, cv.width, cv.height);
-    if (otro) {
-      dibujarBoca(g, cv.width, cv.height, otro, "#5ae696", true, 3);
-      dibujarBoca(g, cv.width, cv.height, cuadro, color, true, 3);
-    } else {
-      dibujarBoca(g, cv.width, cv.height, cuadro, color, false, 3);
-    }
-  }, [cuadro, color, otro]);
-  return (
-    <figure className="ses-boca">
-      <span className="ses-boca-et" style={{ background: color }}>{etiqueta}</span>
-      <canvas ref={c} width="360" height="240" />
-      <figcaption>{titulo}</figcaption>
-    </figure>
-  );
-}
-
-// «Cómo debió ser»: la boca promedio de las grabaciones correctas de la palabra, al lado de la boca de quien habló y las dos encimadas, moviéndose juntas.
-function ComoDebioSer({ palabra, plantilla, forma }) {
-  const [t, setT] = useState(0);
-  const [mueve, setMueve] = useState(true);
-  useEffect(() => {
-    if (!mueve) return undefined;
-    let raf, ini;
-    const paso = (ts) => { ini = ini ?? ts; setT(Math.floor(((ts - ini) / 60) % 40)); raf = requestAnimationFrame(paso); };
-    raf = requestAnimationFrame(paso);
-    return () => cancelAnimationFrame(raf);
-  }, [mueve]);
-  const mod = plantilla?.cuadros?.[t];
-  const tuyo = forma?.[t];
-  return (
-    <div className="ses-debio">
-      <div className="ses-debio-cab">
-        <h4>Cómo debió moverse la boca al decir «{palabra}»</h4>
-        <div className="ses-debio-botones">
-          <button onClick={() => setMueve((m) => !m)}>{mueve ? "⏸ Pausa" : "▶ Mover"}</button>
-          <button onClick={() => { callar(); hablar(palabra, { forzar: true }); }}>🔊 Escuchar «{palabra}» como debía sonar</button>
-        </div>
-      </div>
-      {plantilla ? (
-        <div className="ses-debio-cuerpo">
-          <LienzoBoca etiqueta="Cómo debió ser" titulo={`Promedio de ${plantilla.n} grabaciones correctas`} color="#2fbf71" cuadro={mod} />
-          {forma ? <LienzoBoca etiqueta="Cómo lo dijo" titulo="La boca del niño en esta grabación" color="#f2b01e" cuadro={tuyo} /> : <figure className="ses-sinforma">No se pudo medir la boca de esta grabación.</figure>}
-          {forma && <LienzoBoca etiqueta="Las dos juntas" titulo="Verde: cómo debió ser · amarillo: cómo lo dijo" color="#f2b01e" cuadro={tuyo} otro={mod} />}
-        </div>
-      ) : <p className="ses-sinforma">Todavía no hay plantilla de «{palabra}»: solo se tienen las de las 23 palabras con las que se entrenó el modelo de la boca.</p>}
-      <small>La plantilla es el promedio de los labios de tus grabaciones correctas (puntos de la cara con HRNet/FAN), llevado al mismo tiempo. Es una guía visual de apoyo, no un diagnóstico.</small>
-    </div>
-  );
-}
-
 // Referencia real: una grabación tuya bien dicha de esa palabra (si no hay, la voz de Foni). Se baja una vez por palabra.
 const _refs = new Map();
 function useReferencia(palabra) {
@@ -357,9 +242,7 @@ function Fila({ r, hallazgos }) {
   const datos = useAudio(r.audio);
   const audioRef = useRef(null);
   const [elegido, setElegido] = useState(null);
-  const [verBoca, setVerBoca] = useState(false);
   const [verVoz, setVerVoz] = useState(false);
-  const plantilla = usePlantilla(r.palabra);
   const { audio: urlAudio, video: urlVideo } = useUrls(r.audio, r.video);
   const hs = hallazgos.filter((h) => norm(h.objetivo || h.palabra) === norm(r.palabra));
   const eventos = armarEventos(hs);
@@ -376,8 +259,6 @@ function Fila({ r, hallazgos }) {
   const mal = eventos.length > 0;
   const idxMal = new Set(eventos.map((e) => e.indice).filter((i) => i !== null && i !== undefined));
   const exactitud = alin?.length ? Math.round((100 * alin.filter((x, i) => !idxMal.has(i) && x.gop !== null && x.gop > -4.25).length) / alin.length) : null;
-  const forma = hs.map((h) => h.camara?.labios?.forma_norm).find(Boolean);
-  const abrirBoca = verBoca || (mal && !!urlVideo);
   const alerta = !mal && sosp && sosp.alerta;
   const estado = mal ? "mal" : alerta || sinMedir ? "dud" : "ok";
   // veredicto del AUDIO: errores medidos / clasificador entrenado / alerta por puntaje
@@ -416,7 +297,7 @@ function Fila({ r, hallazgos }) {
           </div>
         )}
         <Onda datos={datos} />
-        <Sonidos alineacion={alin} dur={datos?.dur} audioRef={audioRef} alElegir={(f) => { setElegido(f); setVerBoca(true); }} elegido={elegido} malos={idxMal} />
+        <Sonidos alineacion={alin} dur={datos?.dur} audioRef={audioRef} alElegir={setElegido} elegido={elegido} malos={idxMal} />
         <div className="ses-botones">
           {urlAudio && <button onClick={() => { callar(); const el = audioRef.current; if (el) { el.currentTime = 0; el.play().catch(() => {}); } }}>▶ Mi grabación</button>}
           <button onClick={() => { callar(); hablar(r.palabra, { forzar: true }); }}>🔊 Cómo debía sonar</button>
@@ -431,38 +312,18 @@ function Fila({ r, hallazgos }) {
         {labios ? (
           <p className="ses-lab">Labios: apertura máxima <b>{labios.apertura_max.toFixed(2)}</b> ({descApertura(labios.apertura_max)}) · ancho {labios.ancho_medio.toFixed(2)}{typeof labios.variacion_ancho === "number" ? ` · varió ${Math.round(labios.variacion_ancho * 100)} %` : ""}</p>
         ) : urlVideo ? <p className="ses-lab">No se vio la cara completa para medir los labios.</p> : null}
-        <button className="ses-btnboca" onClick={() => setVerBoca((v) => !v)}>👄 {abrirBoca ? "Ocultar" : "Ver"} cómo debió moverse la boca</button>
       </div>
       {(mal || verVoz) && <ComparacionVoz palabra={r.palabra} datosNino={datos} urlNino={urlAudio} alineacion={alin} malos={idxMal} />}
-      {abrirBoca && plantilla !== undefined && <ComoDebioSer palabra={r.palabra} plantilla={plantilla} forma={forma} />}
     </div>
   );
 }
 
 export default function Sesion({ respuestas, hallazgos, nombre }) {
   if (!respuestas?.length) return null;
-  const filas = respuestas.map((r) => {
-    const hs = hallazgos.filter((h) => norm(h.objetivo || h.palabra) === norm(r.palabra));
-    return { mal: armarEventos(hs).length > 0, alerta: hs.some((h) => h.sospecha?.alerta) };
-  });
-  const nMal = filas.filter((f) => f.mal).length;
-  const nAlerta = filas.filter((f) => !f.mal && f.alerta).length;
-  const nBien = filas.length - nMal - nAlerta;
   return (
     <section className="ses">
-      <Resumen respuestas={respuestas} hallazgos={hallazgos} nombre={nombre} />
-      <div className="ses-resumen">
-        <h3>Resultado de la sesión</h3>
-        <div className="ses-cuentas">
-          <span className="mal"><b>{nMal}</b> con error</span>
-          <span className="dud"><b>{nAlerta}</b> a revisar</span>
-          <span className="ok"><b>{nBien}</b> bien</span>
-          <span className="tot">de {filas.length} palabras</span>
-        </div>
-      </div>
-      <div className="ses-cab"><span>Palabra y resultado</span><span>Audio</span><span>Video de la boca</span></div>
-      {respuestas.map((r, i) => <Fila key={i} r={r} hallazgos={hallazgos} />)}
-      <p className="ses-nota">Son posibles errores medidos por la herramienta, no un diagnóstico: un profesional debe confirmarlos. El video frontal muestra labios y mandíbula, no la lengua.</p>
+      <Resumen respuestas={respuestas} hallazgos={hallazgos} nombre={nombre}
+        palabras={<><div className="ses-cab"><span>Palabra y resultado</span><span>Audio</span><span>Video de la boca</span></div>{respuestas.map((r, i) => <Fila key={i} r={r} hallazgos={hallazgos} />)}</>} />
     </section>
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { pistaCara } from "../fonemas.js";
 import { armarEventos, armarImportante, SONIDOS, TIPO_CLINICO } from "../resultados.js";
 
 // Resumen del informe: datos de la evaluación, cuántas palabras salieron bien o con posible dificultad, qué sonidos se evaluaron (con gráfico), el
@@ -47,10 +48,8 @@ function analizarPalabra(r, hallazgos) {
     donde: ev ? ubicacion(ev, h0?.esperado_ipa) : "—", detalle: ev ? ev.texto : null, confianza, modelo, labios, boca, claridad, hs };
 }
 
-const CLAVE = (nombre) => `fk_historial_${norm(nombre || "general") || "general"}`;
-const vistos = new Map();   // id de sesión -> lista de evaluaciones anteriores (para no contar dos veces la actual al renderizar de nuevo)
 
-export default function Resumen({ respuestas, hallazgos, nombre }) {
+export default function Resumen({ respuestas, hallazgos, nombre, palabras }) {
   const filas = useMemo(() => respuestas.map((r) => analizarPalabra(r, hallazgos)), [respuestas, hallazgos]);
   const eventos = useMemo(() => armarEventos(hallazgos), [hallazgos]);
   const imp = useMemo(() => armarImportante(hallazgos, eventos), [hallazgos, eventos]);
@@ -84,21 +83,6 @@ export default function Resumen({ respuestas, hallazgos, nombre }) {
   const video = { conCara: conLabios.length, apertura: prom(conLabios.map((f) => f.labios.apertura_media ?? f.labios.apertura_max)), ancho: prom(conLabios.map((f) => f.labios.ancho_medio)),
     bocaOk: conBoca.filter((f) => f.boca >= 0.5).length, bocaN: conBoca.length };
 
-  // historial (en este navegador, por niño)
-  const [antes, setAntes] = useState([]);
-  useEffect(() => {
-    const k = CLAVE(nombre);
-    const id = `${k}|${respuestas.length}|${hallazgos.length}|${respuestas[0]?.palabra}`;
-    if (vistos.has(id)) { setAntes(vistos.get(id)); return; }
-    let lista = [];
-    try { lista = JSON.parse(localStorage.getItem(k) || "[]"); } catch { lista = []; }
-    setAntes(lista);
-    if (!nombre) return;                                     // sin nombre (demo): no se guarda
-    vistos.set(id, lista);
-    const registro = { id: ahora.toISOString(), fecha, palabras: filas.length, ok: nOk, dud: nDud, mal: nMal, sonidos: porSonido.map((s) => ({ f: s.fonema, n: s.nombre, ok: s.ok, dud: s.dud, mal: s.mal })) };
-    try { localStorage.setItem(k, JSON.stringify([...lista, registro].slice(-12))); } catch { /* sin almacenamiento */ }
-  }, [nombre]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const previa = antes.length ? antes[antes.length - 1] : null;
   const pct = (ok, n) => (n ? Math.round((100 * ok) / n) : 0);
 
   const QUE = { Sustitución: "se cambió por otro sonido", Omisión: "no se dijo el sonido", Distorsión: "el sonido salió deformado", Adición: "se agregó un sonido de más" };
@@ -110,173 +94,113 @@ export default function Resumen({ respuestas, hallazgos, nombre }) {
       : `«${f.palabra}»: el sonido ${f.sonido} salió algo flojo (revisar la grabación)`)),
     bien: filas.filter((f) => f.clase === "ok").map((f) => f.palabra),
   };
-  const recomendaciones = [];
-  for (const s of imp.problemas.slice(0, 3)) recomendaciones.push(`${s.nombre}: ${s.pista ? `${s.pista.parte} ${s.pista.texto}. ` : ""}Practicar despacio y frente a un espejo con: ${s.practicar.join(", ")}.`);
-  const dudosos = filas.filter((f) => f.clase === "dud" && !f.sinMedir);
-  if (dudosos.length) recomendaciones.push(`Revisar la grabación de ${dudosos.map((f) => `«${f.palabra}»`).join(", ")}: el puntaje salió bajo pero no es un error confirmado.`);
-  if (!imp.problemas.length && !dudosos.length) recomendaciones.push("No se encontraron dificultades en las palabras evaluadas. Repetir la evaluación en unos días para confirmar.");
-  recomendaciones.push("Volver a evaluar en unos días y comparar con esta sesión. Son posibles dificultades, no un diagnóstico: un profesional debe confirmarlas.");
+  const [tab, setTab] = useState("resumen");
+  const nSon = porSonido.reduce((a, x) => a + x.ok + x.dud + x.mal, 0);
+  const kPal = pct(nOk, filas.length);
+  const kFon = audio.claridad !== null ? Math.round(audio.claridad * 100) : pct(porSonido.reduce((a, x) => a + x.ok, 0), nSon);
+  const kErr = pct(nMal, filas.length);
+  const tabs = [["resumen", "📊", "Resumen"], ["palabras", "🗣️", "Palabras"], ["fonemas", "🔤", "Fonemas"], ["errores", "⚠️", "Errores"], ["reco", "💡", "Recomendaciones"]];
+  const tono = (v, alto = true) => (alto ? (v >= 80 ? "ok" : v >= 50 ? "dud" : "mal") : (v <= 10 ? "ok" : v <= 30 ? "dud" : "mal"));
+  const Kpi = ({ t, v, sub, c }) => (
+    <div className={`db-kpi ${c}`}><span>{t}</span><b>{v}<small>%</small></b><i><u style={{ width: `${Math.min(100, v)}%` }} /></i><em>{sub}</em></div>
+  );
+  const Barra = ({ nombre: n, v, extra, c }) => (
+    <div className="db-fila"><span className="db-n">{n}</span><i className="db-b"><u className={c} style={{ width: `${Math.max(2, Math.min(100, v))}%` }} /></i><b className="db-v">{extra ?? `${v}%`}</b></div>
+  );
+  const mejorar = filas.filter((f) => (f.clase === "mal" || f.clase === "dud") && !f.sinMedir).map((f) => {
+    const info = SONIDOS[aClave(f.fonema)];
+    const pista = info ? pistaCara(info.clave) : null;
+    return { ...f, pista, practicar: (info?.palabras || []).filter((w) => norm(w) !== norm(f.palabra)) };
+  });
+  const errores = filas.filter((f) => f.clase !== "ok" && !f.sinMedir);
 
   return (
-    <div className="rs">
-      <div className="rs-cab">
-        <div><h2>Informe de evaluación de pronunciación</h2><p>{nombre ? <>Niño/a: <b>{nombre}</b> · </> : null}Fecha: <b>{fecha}</b></p></div>
-        <div className="rs-sellos">
-          <span className="ok"><b>{nOk}</b> correctas</span>
-          <span className="mal"><b>{nMal}</b> con posible dificultad</span>
-          <span className="dud"><b>{nDud}</b> a revisar</span>
-        </div>
+    <div className="db">
+      <div className="db-cab">
+        <div><h2>Informe de evaluación</h2><p>{nombre ? <>{nombre} · </> : null}{fecha}</p></div>
+        <p className="db-guia">ℹ Es una guía, no un diagnóstico</p>
       </div>
-
-      <div className="rs-aviso">
-        <div className="rs-aviso-t">ℹ Importante: esta es una guía, no un diagnóstico</div>
-        <div className="rs-aviso-cols">
-          <div><b>Qué es</b><p>Una ayuda que escucha al niño y marca los sonidos que <i>parecen</i> faltar o cambiar, para saber dónde mirar.</p></div>
-          <div><b>Qué no es</b><p>No dice que el niño tenga un trastorno ni de qué tipo. Puede equivocarse (por ejemplo, con ruido o con voces muy bajitas).</p></div>
-          <div><b>Qué hacer</b><p>Escuchar las grabaciones y ver el video. Si algo se repite o preocupa, consultar con un profesional (fonoaudiólogo o logopeda).</p></div>
-        </div>
-      </div>
-
-      <div className="rs-simple">
-        <h4>En palabras simples</h4>
-        <p>{frases.resumen}</p>
-        {frases.atencion.length > 0 && <p><b>A qué prestar atención:</b> {frases.atencion.join("; ")}.</p>}
-        {frases.bien.length > 0 && <p><b>Se dijeron bien:</b> {frases.bien.join(", ")}.</p>}
-        <p className="rs-peq">Es una ayuda para orientar, no un diagnóstico: lo confirma un profesional.</p>
-        <details className="rs-leer">
-          <summary>¿Cómo leer este informe?</summary>
-          <ul>
-            <li><span className="ok">Verde</span>: la palabra se entendió y sonó bien.</li>
-            <li><span className="dud">Amarillo («a revisar»)</span>: algún sonido salió algo flojo, pero no es un error seguro. Conviene escuchar la grabación.</li>
-            <li><span className="mal">Rojo («posible dificultad»)</span>: se notó que falta o cambió un sonido de la palabra.</li>
-            <li><b>Sonido evaluado</b>: la letra o sonido que se quería observar en esa palabra.</li>
-            <li><b>Confianza</b>: qué tan seguros estamos. Es <i>alta</i> cuando varias formas de medir coinciden.</li>
-            <li>Puedes escuchar cada grabación y ver el video de la boca en la fila de cada palabra.</li>
-          </ul>
-        </details>
-      </div>
-
-      <div className="rs-grid">
-        <div className="rs-caja">
-          <h4>Resumen</h4>
-          <dl>
-            <dt>Palabras evaluadas</dt><dd>{filas.length}</dd>
-            <dt>Sonidos evaluados</dt><dd>{porSonido.map((s) => s.nombre).join(" · ") || "—"}</dd>
-            <dt>Tipos de error</dt><dd>{tipos.filter((x) => x.n).map((x) => `${TIPO_CLINICO[x.t]} (${x.n})`).join(" · ") || "ninguno medido"}</dd>
-          </dl>
-        </div>
-        <div className="rs-caja">
-          <h4>Resultado por sonido</h4>
-          {porSonido.map((s) => {
-            const n = s.ok + s.dud + s.mal;
-            return (
-              <div className="rs-barra" key={s.fonema} title={`${s.palabras.join(", ")}`}>
-                <span className="rs-bn">{s.nombre}</span>
-                <span className="rs-b"><i className="ok" style={{ width: `${(100 * s.ok) / n}%` }} /><i className="dud" style={{ width: `${(100 * s.dud) / n}%` }} /><i className="mal" style={{ width: `${(100 * s.mal) / n}%` }} /></span>
-                <span className="rs-bt">{s.ok}/{n} bien</span>
+      <div className="db-cuerpo">
+        <nav className="db-nav">
+          {tabs.map(([id, ico, t]) => <button key={id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}><span>{ico}</span>{t}</button>)}
+        </nav>
+        <div className="db-panel">
+          {tab === "resumen" && (
+            <>
+              <div className="db-kpis">
+                <Kpi t="PALABRAS" v={kPal} sub={`${nOk} de ${filas.length} bien`} c={tono(kPal)} />
+                <Kpi t="FONEMAS" v={kFon} sub="sonidos con buena claridad" c={tono(kFon)} />
+                <Kpi t="ERRORES" v={kErr} sub={`${nMal} con error${nDud ? ` · ${nDud} a revisar` : ""}`} c={tono(kErr, false)} />
               </div>
-            );
-          })}
-          <div className="rs-ley"><span className="ok">correcta</span><span className="dud">a revisar</span><span className="mal">posible dificultad</span></div>
-        </div>
-      </div>
-
-      <h4 className="rs-h">Resultado palabra por palabra</h4>
-      <div className="rs-tabla-caja">
-        <table className="rs-tabla">
-          <thead><tr><th>Palabra</th><th>Sonido evaluado</th><th>Resultado</th><th>Tipo de error</th><th>Dónde</th><th>Confianza</th></tr></thead>
-          <tbody>
-            {filas.map((f, i) => (
-              <tr key={i} className={f.clase}>
-                <td><b>{f.imagen} {f.palabra}</b></td>
-                <td>{f.sonido}</td>
-                <td><b>{f.resultado}</b>{f.detalle && <small>{f.detalle}</small>}</td>
-                <td>{f.tipo ? <>{f.tipo}<small>{QUE[f.tipo]}</small></> : "—"}</td>
-                <td>{f.donde}</td>
-                <td><span className={`rs-conf ${f.confianza}`}>{f.confianza}</span></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="rs-nota">Confianza: <b>Alta</b> cuando coinciden el puntaje por sonido, el clasificador entrenado y la boca; <b>Media</b> si la mayoría coincide o solo opina una fuente; <b>Baja</b> si no coinciden o no se pudo medir bien.</p>
-
-      <div className="rs-grid">
-        <div className="rs-caja rs-audio">
-          <h4>🎧 Análisis de audio</h4>
-          <ul>
-            <li>Palabras que se entendieron y se pudieron medir: <b>{audio.analizadas}</b> de {filas.length}</li>
-            <li>Sonidos que salieron con buena claridad: <b>{audio.claridad === null ? "—" : `${Math.round(audio.claridad * 100)} %`}</b></li>
-            <li>Segunda opinión (modelo entrenado con grabaciones del proyecto): <b>{audio.clasifN ? `${audio.clasifOk} de ${audio.clasifN} correctas` : "sin opinión"}</b></li>
-            {audio.generN > 0 && <li>Opinión extra para palabras sin modelo propio (modelo entrenado con niños de Mendeley): <b>{audio.generOk} de {audio.generN} correctas</b> <small>(acierta cerca del 70 %: solo orienta)</small></li>}
-            <li>Palabras con posible dificultad: <b>{nMal}</b>{nDud ? ` (y ${nDud} a revisar)` : ""}</li>
-            <li>Cada sonido de la palabra se ve en casillas de colores en su fila (verde bien, amarillo dudoso, rojo flojo).</li>
-          </ul>
-        </div>
-        <div className="rs-caja rs-video">
-          <h4>🎥 Análisis de video</h4>
-          <ul>
-            <li>Se vio y siguió la boca en <b>{video.conCara}</b> de {filas.length} palabras</li>
-            <li>Apertura de la boca al hablar: <b>{video.apertura === null ? "—" : video.apertura < 0.08 ? "casi cerrada" : video.apertura < 0.22 ? "media" : "muy abierta"}</b> <small>({video.apertura === null ? "—" : video.apertura.toFixed(2)}; 0 = cerrada)</small></li>
-            <li>Forma de mover la boca (segunda opinión del modelo de video): <b>{video.bocaN ? `${video.bocaOk} de ${video.bocaN} se parece a una palabra bien dicha` : "sin opinión"}</b></li>
-            <li>El video de frente muestra labios y mandíbula, no la lengua.</li>
-          </ul>
-        </div>
-      </div>
-
-      <div className="rs-caja rs-ia">
-        <h4>¿Qué se usó para obtener este informe? (IA y reglas)</h4>
-        <div className="rs-ia-cols">
-          <div>
-            <b className="rs-ia-t ia">Inteligencia artificial (modelos)</b>
-            <ul>
-              <li><b>Whisper</b> — «escucha» y escribe lo que dijo el niño, para saber qué palabra fue. <i>Preentrenado.</i></li>
-              <li><b>wav2vec2</b> — mide qué tan bien sonó cada letra de la palabra (los colores de las casillas). <i>Preentrenado.</i></li>
-              <li><b>Silero VAD</b> — encuentra dónde se habla y si la grabación se escucha bien. <i>Preentrenado.</i></li>
-              <li><b>HRNet / FAN</b> — marca los puntos de los labios en el video para medir la boca. <i>Preentrenado.</i></li>
-              <li><b>Clasificador de audio</b> — da una segunda opinión: ¿suena como una palabra bien dicha? <i>Entrenado con tus audios (23 palabras, 97,4 %).</i></li>
-              <li><b>TCN + Conformer</b> — da una segunda opinión sobre cómo se movió la boca. <i>Entrenado con tus videos (23 palabras, 89,7 %).</i></li>
-            </ul>
-          </div>
-          <div>
-            <b className="rs-ia-t reg">Reglas y código propio (no es IA)</b>
-            <ul>
-              <li>Decidir qué tipo de error es, comparando los sonidos que debía decir con los que se oyeron.</li>
-              <li>Marcar «a revisar» cuando un sonido salió flojo (el límite se ajustó con grabaciones reales de niños).</li>
-              <li>Calcular la confianza (cuántas fuentes coinciden), la tabla, los gráficos y las recomendaciones.</li>
-              <li>Elegir qué imagen mostrar a continuación en la conversación.</li>
-              <li>La comparación «cómo debía sonar / cómo debió ser» usa el promedio de tus grabaciones, sin IA nueva.</li>
-            </ul>
-          </div>
-        </div>
-        <p className="rs-peq">La IA escucha y mide; las reglas deciden y arman el informe. Todo son <b>posibles</b> dificultades: un profesional debe confirmarlas.</p>
-      </div>
-
-      <div className="rs-grid">
-        <div className="rs-caja rs-reco">
-          <h4>Observaciones y recomendaciones</h4>
-          <ul>{recomendaciones.map((t, i) => <li key={i}>{t}</li>)}</ul>
-        </div>
-        <div className="rs-caja">
-          <h4>Comparación con evaluaciones anteriores</h4>
-          {!nombre ? <p className="rs-peq">En una evaluación real se guarda el resultado de cada sesión de este niño y aquí se compara con las anteriores.</p>
-            : !previa ? <p className="rs-peq">Es la primera evaluación guardada de <b>{nombre}</b>. En la próxima sesión aquí verás si mejoró.</p> : (
-              <>
-                <p className="rs-peq">Anterior: {previa.fecha}</p>
-                <div className="rs-comp">
-                  <div><span>Antes</span><b>{pct(previa.ok, previa.palabras)} %</b><small>{previa.ok} de {previa.palabras} correctas</small></div>
-                  <div className="flecha">{pct(nOk, filas.length) >= pct(previa.ok, previa.palabras) ? "▲" : "▼"}</div>
-                  <div><span>Ahora</span><b>{pct(nOk, filas.length)} %</b><small>{nOk} de {filas.length} correctas</small></div>
+              <div className="db-dos">
+                <div className="db-caja">
+                  <h4>Desempeño por fonema</h4>
+                  {porSonido.map((x) => { const n = x.ok + x.dud + x.mal, v = pct(x.ok, n); return <Barra key={x.fonema} nombre={x.nombre} v={v} c={tono(v)} />; })}
                 </div>
-                {porSonido.map((s) => {
-                  const p = previa.sonidos?.find((x) => x.f === s.fonema);
-                  if (!p) return null;
-                  const a = pct(p.ok, p.ok + p.dud + p.mal), b = pct(s.ok, s.ok + s.dud + s.mal);
-                  return <div className="rs-delta" key={s.fonema}><span>{s.nombre}</span><b className={b > a ? "ok" : b < a ? "mal" : ""}>{a} % → {b} %</b></div>;
-                })}
-              </>
-            )}
-          {antes.length > 1 && <p className="rs-peq">Evaluaciones guardadas: {antes.length}</p>}
+                <div className="db-caja">
+                  <h4>Tipos de error</h4>
+                  {tipos.every((x) => !x.n) ? <p className="db-vacio">Sin errores medidos ✔</p> : tipos.map((x) => <Barra key={x.t} nombre={TIPO_CLINICO[x.t]} v={pct(x.n, Math.max(1, nMal + nDud))} extra={String(x.n)} c="mal" />)}
+                </div>
+              </div>
+            </>
+          )}
+          {tab === "palabras" && (
+            <>
+              <div className="db-tabla">
+                {filas.map((f, i) => (
+                  <div key={i} className={`db-pal ${f.clase}`}>
+                    <b>{f.imagen} {f.palabra}</b>
+                    <span>{f.clase === "ok" ? "Bien dicha" : f.resultado}{f.donde && f.donde !== "—" ? ` · ${f.donde}` : ""}</span>
+                    <em className={`rs-conf ${f.confianza}`}>{f.confianza}</em>
+                  </div>
+                ))}
+              </div>
+              <div className="db-filas">{palabras}</div>
+            </>
+          )}
+          {tab === "fonemas" && (
+            <div className="db-caja">
+              <h4>Desempeño por fonema</h4>
+              {porSonido.map((x) => {
+                const n = x.ok + x.dud + x.mal, v = pct(x.ok, n);
+                const lista = filas.filter((f) => f.fonema === x.fonema);
+                return (
+                  <div key={x.fonema} className="db-fon">
+                    <Barra nombre={x.nombre} v={v} c={tono(v)} />
+                    <div className="db-chips">{lista.map((f, i) => <span key={i} className={f.clase}>{f.palabra}</span>)}</div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          {tab === "errores" && (
+            <div className="db-errs">
+              {errores.length === 0 ? <div className="db-caja"><p className="db-vacio">Sin errores medidos ✔</p></div> : errores.map((f, i) => (
+                <div key={i} className={`db-err ${f.clase}`}>
+                  <b>{f.imagen} {f.palabra}</b>
+                  <span className="db-tipo">{f.tipo || "A revisar"}</span>
+                  <p>{f.detalle || `El sonido ${f.sonido} salió flojo`}{f.donde && f.donde !== "—" ? ` · ${f.donde}` : ""}</p>
+                </div>
+              ))}
+            </div>
+          )}
+          {tab === "reco" && (
+            <div className="db-caja">
+              <h4>Cómo mejorar</h4>
+              {mejorar.length === 0 ? <p className="db-vacio">Todo salió bien ✔ Sin palabras para mejorar.</p> : (
+                <div className="db-mej">
+                  {mejorar.map((f, i) => (
+                    <div key={i} className={`db-mej-c ${f.clase}`}>
+                      <div className="db-mej-t"><b>{f.imagen} {f.palabra}</b><span className="db-tipo">{f.sonido}</span></div>
+                      {f.pista && <p>{f.pista.parte} {f.pista.texto}</p>}
+                      <small>Repítela despacio{f.practicar.length ? ` · prueba también: ${f.practicar.slice(0, 3).join(", ")}` : ""}</small>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <p className="db-nota">Vuelve a evaluar en unos días.</p>
+            </div>
+          )}
         </div>
       </div>
     </div>
