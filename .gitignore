@@ -47,3 +47,6 @@ Thumbs.db
 
 # Archivos temporales de Office (documento abierto)
 ~$*
+
+# Carpeta de configuracion de Claude: no va al repo
+.claude/

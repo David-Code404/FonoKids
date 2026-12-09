@@ -72,8 +72,8 @@ export function elegirPalabras(banco, edad, cuantas = 8) {
 export const sorteo = (lista, n) => [...lista].sort(() => Math.random() - 0.5).slice(0, n);
 
 // ---- conversación guiada
-export const conversacionSiguiente = (historial, escenario = null, nombre = null) =>
-  fetch(`${base()}/conversacion/siguiente`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ historial, escenario, nombre }) }).then(json);
+export const conversacionSiguiente = (historial, escenario = null, nombre = null, palabras = null) =>
+  fetch(`${base()}/conversacion/siguiente`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ historial, escenario, nombre, palabras }) }).then(json);
 
 export function conversacionTurno(blob, { nombre, sesionId, preguntaId, fonema, objetivos }) {
   const f = form({ nombre, sesion_id: sesionId, pregunta_id: preguntaId, fonema, objetivos: JSON.stringify(objetivos || []) });

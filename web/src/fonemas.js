@@ -179,3 +179,47 @@ export function pistaCara(sonido) {
   const x = PISTAS[(sonido || "").toLowerCase()];
   return x ? { parte: x[0], texto: x[1] } : null;
 }
+
+// Separa una palabra en sílabas para mostrarle al niño cómo se dice («luna» -> ["lu", "na"]). Reglas simples del español: una consonante va con la vocal
+// que sigue, dos consonantes se separan (menos b, c, f, g, k, p, t, d + l o r, que no se separan), ch, ll, rr y qu/gu cuentan como una sola letra.
+export function silabas(palabra) {
+  const w = String(palabra || "").toLowerCase().trim();
+  if (!w || /\s/.test(w)) return w ? [w] : [];
+  const fuertes = "aeoáéó", debilesTilde = "íú", debiles = "iuü";
+  const esV = (c) => "aeiouáéíóúü".includes(c);
+  // unidades: letras sueltas o dígrafos
+  const u = [];
+  for (let i = 0; i < w.length; i++) {
+    const d = w.slice(i, i + 2);
+    if (["ch", "ll", "rr"].includes(d)) { u.push(d); i++; } else if ((d === "qu" || d === "gu") && "eiéí".includes(w[i + 2] || "")) { u.push(d); i++; } else u.push(w[i]);
+  }
+  const esVoc = (x) => x.length === 1 && esV(x);
+  // núcleos vocálicos (diptongos juntos, hiatos separados)
+  const nucleos = [];
+  for (let i = 0; i < u.length; i++) {
+    if (!esVoc(u[i])) continue;
+    const ult = nucleos[nucleos.length - 1];
+    if (ult && ult.fin === i - 1) {
+      const a = u[i - 1], b = u[i];
+      const hiato = (fuertes.includes(a) && fuertes.includes(b)) || debilesTilde.includes(a) || debilesTilde.includes(b) || (fuertes.includes(a) && debilesTilde.includes(b));
+      if (!hiato && (debiles.includes(a) || debiles.includes(b))) { ult.fin = i; continue; }
+    }
+    nucleos.push({ ini: i, fin: i });
+  }
+  if (nucleos.length <= 1) return [w];
+  const inseparables = ["bl", "br", "cl", "cr", "dr", "fl", "fr", "gl", "gr", "kl", "kr", "pl", "pr", "tr", "tl"];
+  const cortes = [];
+  for (let k = 0; k < nucleos.length - 1; k++) {
+    const entre = u.slice(nucleos[k].fin + 1, nucleos[k + 1].ini);
+    let corte = nucleos[k].fin + 1;
+    if (entre.length === 1) corte = nucleos[k].fin + 1;
+    else if (entre.length === 2) corte = inseparables.includes(entre.join("")) ? nucleos[k].fin + 1 : nucleos[k].fin + 2;
+    else if (entre.length >= 3) corte = inseparables.includes(entre.slice(-2).join("")) ? nucleos[k].fin + entre.length - 1 : nucleos[k].fin + entre.length;
+    else corte = nucleos[k + 1].ini;
+    cortes.push(corte);
+  }
+  const out = []; let ini = 0;
+  for (const c of cortes) { out.push(u.slice(ini, c).join("")); ini = c; }
+  out.push(u.slice(ini).join(""));
+  return out;
+}

@@ -1366,6 +1366,9 @@ def _plantilla_de(palabra):
     return res
 
 
+UMBRAL_BOCA_CERRADA = 0.08       # apertura máxima (labios internos / distancia entre ojos) por debajo de la cual la boca estuvo cerrada
+
+
 def _labios_de(landmarks_por_frame, tam=None):
     """Movimiento observable de los labios a partir de los 68 puntos de la cara (HRNet/FAN): apertura interna, ancho de la boca y cuánto cambia el ancho
     (los labios redondeados la reducen). Todo relativo a la distancia entre los ojos, así no depende de qué tan cerca esté la cámara.
@@ -1396,12 +1399,39 @@ def _labios_de(landmarks_por_frame, tam=None):
         forma = np.round(fm, 3).tolist() if fm is not None else None
     except Exception:
         forma = None
-    return {"puntos": puntos, "forma_norm": forma, "apertura_media": round(float(np.mean(aper)), 3), "apertura_max": round(float(np.max(aper)), 3), "ancho_medio": round(anch_med, 3),
+    # Boca cerrada: si al decir la palabra la apertura de los labios nunca pasa de UMBRAL_BOCA_CERRADA (relativa a la distancia entre los ojos), no movió los labios.
+    # Con los 3 631 clips de palabras bien y mal dichas con que se entrenó el modelo visual, solo el 1 % de las tomas con voz queda por debajo de 0,068 y el 2 % por debajo
+    # de 0,077; en los videos grabados desde el navegador al hablar sale entre 0,18 y 0,28.
+    return {"boca_cerrada": bool(float(np.max(aper)) < UMBRAL_BOCA_CERRADA), "umbral_boca": UMBRAL_BOCA_CERRADA, "apertura_min": round(float(np.min(aper)), 3),
+            "puntos": puntos, "forma_norm": forma, "apertura_media": round(float(np.mean(aper)), 3), "apertura_max": round(float(np.max(aper)), 3), "ancho_medio": round(anch_med, 3),
             "variacion_ancho": round((max(anch) - min(anch)) / anch_med, 3) if anch_med else None, "cuadros": len(landmarks_por_frame), "con_cara": len(aper)}
 
 
-def _clasificar_frames(frames, p, clases, en_modelo=True, landmarks=None):
+FPS_MODELO = 30.0           # los clips con que se entrenó el modelo visual (40 a 60 cuadros en 1,5 a 2 s) van a ~30 cuadros por segundo
+MAX_PASO_CUADROS_S = 0.1    # si el video tiene menos de ~10 cuadros por segundo la boca se mueve más rápido que el video y no se puede medir
+
+
+def _a_fps_modelo(secuencia, instantes_ms):
+    """Lleva la secuencia de puntos (cuadros x 136) a FPS_MODELO cuadros por segundo usando el instante REAL de cada cuadro. Los videos del navegador no van a una
+    tasa fija (hay cortes de más de medio segundo), y la velocidad y la aceleración de los puntos que usa el modelo dependen del tiempo entre cuadros."""
+    t = np.asarray(instantes_ms, dtype=np.float64) / 1000.0
+    if len(t) != len(secuencia) or len(t) < 2:
+        return secuencia
+    t = np.maximum.accumulate(t + np.arange(len(t)) * 1e-6)          # estrictamente creciente
+    rejilla = np.arange(t[0], t[-1], 1.0 / FPS_MODELO)
+    if len(rejilla) < 2:
+        return secuencia
+    sec = np.asarray(secuencia, dtype=np.float64)
+    return np.stack([np.interp(rejilla, t, sec[:, c]) for c in range(sec.shape[1])], axis=1).astype(np.float32)
+
+
+def _clasificar_frames(frames, p, clases, en_modelo=True, landmarks=None, instantes=None):
     """Opinión del modelo visual (TCN + Conformer, solo cara completa) sobre UNA palabra, a partir de los cuadros de su video."""
+    if instantes is not None and len(instantes) == len(frames) and len(frames) >= 2:
+        pasos = np.diff(np.asarray(instantes, dtype=np.float64) / 1000.0)
+        pasos = pasos[pasos > 0]
+        if pasos.size and float(np.median(pasos)) > MAX_PASO_CUADROS_S:
+            return {"valid": False, "en_modelo": en_modelo, "reason": f"el video tiene muy pocos cuadros por segundo ({1.0 / float(np.median(pasos)):.0f}): se usa solo el audio"}
     if len(frames) < MIN_FRAMES_VALID:
         return {"valid": False, "en_modelo": en_modelo, "reason": f"toma muy corta ({len(frames)} cuadros)"}
 
@@ -1422,6 +1452,8 @@ def _clasificar_frames(frames, p, clases, en_modelo=True, landmarks=None):
     if not en_modelo:           # palabra que el modelo visual no conoce: solo se miden los labios
         return {"valid": True, "en_modelo": False, "labios": labios}
 
+    if instantes is not None:
+        filled = _a_fps_modelo(filled, instantes)
     sequence, mask = preprocess_sequence(filled, _state["max_frames_cara"])
     sequence, mask = sequence.to(DEVICE), mask.to(DEVICE)
     with torch.inference_mode():
@@ -1494,8 +1526,9 @@ def _opinion_visual_tramo(ruta_video, t0, t1, palabra):
         for i, lm in zip(nuevos, calculados):
             _CACHE_LM["lm"][instantes[i]] = lm
     lms = [_CACHE_LM["lm"].get(k) for k in instantes] if len(frames) >= MIN_FRAMES_VALID else None
-    r = _clasificar_frames(frames, p, clases, en_modelo, landmarks=lms)
+    r = _clasificar_frames(frames, p, clases, en_modelo, landmarks=lms, instantes=instantes)
     if not r or not r.get("valid"):
+        print(f"[opinion_visual] {p}: sin opinión de la boca ({(r or {}).get('reason', 'sin cuadros')})")
         return None
     if not en_modelo:
         r["concluyente"] = False

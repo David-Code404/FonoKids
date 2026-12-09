@@ -17,7 +17,7 @@ class PlanificadorTest(unittest.TestCase):
         h = [{"id": "c0"}]
         vistos = []
         while True:
-            p = cv.siguiente_pregunta(h)
+            p = cv.siguiente_pregunta(h, "imagenes")
             if p.get("fin"):
                 break
             vistos.append((p["fonema"], p["objetivos"][0]["palabra"]))
@@ -95,5 +95,55 @@ class PalabrasMalDichasTest(unittest.TestCase):
         self.assertIsNotNone(c)
 
 
+class PracticaTest(unittest.TestCase):
+    def test_practica_solo_las_palabras_pedidas_y_sin_saludo(self):
+        pal = [{"palabra": "carro", "fonema": "r"}, {"palabra": "perro", "fonema": "r"}]
+        h = []
+        vistas = []
+        while True:
+            p = cv.siguiente_pregunta(h, None, None, pal)
+            if p.get("fin"):
+                break
+            self.assertTrue(p["practica"])
+            vistas.append(p["objetivos"][0]["palabra"])
+            h.append({"id": p["id"], "fonema": p["fonema"]})
+        self.assertEqual(vistas, ["carro", "perro"])
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestCharlaAbierta(unittest.TestCase):
+    def test_la_charla_no_usa_imagenes_y_cubre_los_sonidos_clave(self):
+        import conversacion as cv
+        h, vistas = [], []
+        for _ in range(12):
+            p = cv.siguiente_pregunta(h, None, "Ana")
+            if p.get("fin"):
+                break
+            self.assertNotIn("imagen", p)
+            vistas.append(p["id"]); h.append({"id": p["id"], "fonema": p["fonema"], "hallo_palabra": False})
+        self.assertEqual(vistas[0], "c0")
+        self.assertLessEqual(len(vistas), cv.MAX_PREGUNTAS + 1)
+        self.assertGreaterEqual(len(vistas), 4)
+
+    def test_tota_es_torta_mal_dicha_pero_mi_tia_tota_es_un_nombre(self):
+        import conversacion as cv
+        tema = cv.palabras_del_tema("p1")
+        self.assertIn("torta", tema)
+        mal = cv.clasificar_frase("Me gusta la tota", [{"estado": "posible_omision", "palabra": "torta", "objetivo": "torta", "dicha": "tota"}], tema)
+        self.assertEqual([x for x in mal if x["w"] == "tota"][0]["estado"], "mal")
+        self.assertEqual([x for x in mal if x["w"] == "tota"][0]["quiso"], "torta")
+        nombre = cv.clasificar_frase("Mi tía Tota es buena", [], tema)
+        self.assertEqual([x for x in nombre if x["w"] == "Tota"][0]["estado"], "nombre")
+
+
+class TestContextoDeGrabacionLibre(unittest.TestCase):
+    def test_de_postre_trae_torta_y_un_nombre_no_se_evalua(self):
+        import conversacion as cv
+        tema = cv.tema_de_texto("de postre me gusta la tota")
+        self.assertIn("torta", tema)
+        self.assertEqual(cv.tema_de_texto("hoy fui al colegio"), cv.palabras_del_tema("zzz") or cv.tema_de_texto("hoy fui al colegio"))
+        self.assertIn("tota", cv.nombres_propios("Mi tía Tota es buena"))
+        self.assertNotIn("tota", cv.nombres_propios("de postre me gusta la tota"))

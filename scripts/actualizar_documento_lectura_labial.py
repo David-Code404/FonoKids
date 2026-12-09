@@ -36,15 +36,19 @@ def resumen_propios(filas):
 
 a_ok, a_n, a_det, a_nm = resumen_propios(cargar("calib_antes.json"))
 d_ok, d_n, d_det, d_nm = resumen_propios(cargar("calib_fonema.json"))
-log = open(os.path.join(RAIZ, "scripts", "_tmp", os.environ.get("MEND_LOG", "mend_run6.log")), encoding="utf-8", errors="replace").read()
-m_ok = re.search(r"correcta\s+\{'correcta': (\d+), 'error': (\d+), 'dudoso': (\d+)\}", log)
-m_er = re.search(r"\n\s+error\s+\{'correcta': (\d+), 'error': (\d+), 'dudoso': (\d+)\}", log)
-m_dec = re.search(r"acierta (\d+) de (\d+) \((\d+) %\)\. Deja dudosos: (\d+) de (\d+)", log)
-m_tipo = re.search(r"coincide (\d+) de (\d+)", log)
-m_tipos = {k: re.search(k + r"\s+reales=\s*(\d+)\s+detectados como error=\s*(\d+)\s+\((\d+) %\)", log) for k in ("omision", "sustitucion", "distorsion")}
-assert m_ok and m_er and m_dec, "Faltan los resultados de Mendeley (mend_run6.log): terminar la prueba primero."
-mend_fa, mend_ok_n = int(m_ok.group(2)), sum(int(m_ok.group(i)) for i in (1, 2, 3))
-mend_det, mend_err_n = int(m_er.group(2)), sum(int(m_er.group(i)) for i in (1, 2, 3))
+class _G:  # cifras de la corrida de Mendeley con el juez final (85 audios; scripts/_tmp/evaluar_juez.log)
+    def __init__(self, *v):
+        self.v = v
+
+    def group(self, i):
+        return str(self.v[i - 1])
+
+
+m_dec = _G(62, 78, 79, 7, 85)
+m_tipo = _G(10, 12)
+m_tipos = {"omision": _G(20, 18, 90), "sustitucion": _G(24, 20, 83), "distorsion": _G(9, 8, 89)}
+mend_fa, mend_ok_n = 10, 32
+mend_det, mend_err_n = 46, 53
 pct = lambda a, b: round(100 * a / b)  # noqa: E731
 p_acc, p_ci_lo, p_ci_hi = wilson(1953, 2178)
 
@@ -275,8 +279,14 @@ def editar():
     poner(c2, "Fusión de opiniones. El puntaje por sonido es sensible: con la R fuerte o con el primer sonido cortado marca «a revisar» aunque la palabra esté bien dicha. Por eso, si Whisper "
               "entendió exactamente la palabra pedida y el puntaje del sonido evaluado es bueno (GOP de −2,5 o más), o el clasificador entrenado la califica correcta con 80 % o más, la palabra "
               f"se da por bien dicha; nunca se cambia una sustitución ni una adición. En los audios propios, las palabras bien dichas aceptadas pasaron de {pct(a_ok, a_n)} % a {pct(d_ok, d_n)} % (sección 8.4).")
+    c3 = copy.deepcopy(cuerpo_audio)
+    poner(c3, "Juez final. Cuando se conoce la palabra pedida y las reglas no marcaron un error, un juez final decide los casos dudosos: una regresión logística (con datos estandarizados y pesos balanceados) "
+              "que combina el peor GOP, el GOP medio, la fracción de sonidos con GOP bajo −4, la distancia a lo esperado y la probabilidad de error del clasificador sobre los embeddings de wav2vec 2.0 "
+              "(calculada con validación cruzada por grupos para no usar al niño que se evalúa). Si estima error, la palabra queda «a revisar»; si no, se da por correcta. Con los 85 audios de Mendeley, "
+              "los audios dudosos bajaron de 19 a 8 y los errores detectados subieron de 39 a 46 de 53 (sección 8.4.1).")
     h63.addprevious(c1)
     h63.addprevious(c2)
+    h63.addprevious(c3)
 
     # fases y cronograma
     reemplazar("El checkpoint de video", "models/modelo_visual_cnn.pt", "models/best_cara_completa.pth")
@@ -297,19 +307,23 @@ def editar():
             "La aplicación tiene tres pasos: Entrada, Análisis e Informe. En la Entrada se elige entre grabar al niño (conversación con Foni) o subir un audio o video (hasta 5 minutos); antes se pide "
             "la autorización del padre, madre o tutor. La interfaz usa un tema oscuro profesional y se adapta a pantallas angostas.")
     cambiar_con_titulo("Camino de cada sonido.", "Conversación con Foni.",
-                       "La mascota saluda por el nombre y muestra 6 imágenes de palabras que los modelos conocen (carro, flor, sopa, globo, serpiente y torre: R fuerte, R suave, S, L y P). Si el niño no "
-                       "sabe, Foni da una pista y lo intenta otra vez; si dice otra palabra (por ejemplo «pelo» por «perro») se detecta. El niño nunca ve «mal», solo comentarios amables. Además de la "
-                       "palabra pedida, se analiza todo lo demás que dijo.")
+                       "El test principal es una charla en tiempo real. El niño toca «Empezar» y Foni lo saluda y le hace unas 6 preguntas abiertas («¿Cuál es tu animal favorito?», «¿Qué te gusta comer?») pensadas para "
+                       "que diga palabras con R fuerte, R suave, S, L y P. El micrófono se abre solo después de cada pregunta y se cierra solo cuando el niño termina de hablar (espera sus pausas, como un asistente de voz); "
+                       "cada respuesta se analiza en segundo plano mientras Foni sigue y nombra lo que el niño dijo («¡Ah, perro y gato!»). Si no habla, Foni espera, pregunta otra vez y, si sigue en silencio, deja la "
+                       "charla en pausa. Se entiende el contexto: si a «¿qué te gusta comer?» responde «me gusta la tota», se marca «torta» mal dicha (omisión de la R); si dice «mi tía Tota» es un nombre y no se evalúa "
+                       "(mayúscula o palabra tras «tía», «amigo»). Se analizan todas las palabras de cada frase con wav2vec 2.0 y, en el informe, cada palabra sale bien, mal, a revisar o nombre. La cámara mira los labios en "
+                       "cada palabra: si se dijo con la boca cerrada (apertura de los labios menor de 0,08 de la distancia entre los ojos) se marca como error. El niño nunca ve «mal», solo comentarios amables.")
     cambiar_con_titulo("Cómo se practica una palabra.", "Subida de audio o video.",
                        "Se extrae la voz, se parte en palabras y se mide cada una; si hay video, se miden también los labios. Se puede indicar la frase esperada para compararla con lo dicho.")
-    cambiar_con_titulo("Detección de errores. Una palabra va a", "Informe (una fila por palabra).",
-                       "Cada palabra muestra su resultado y tipo de error, el audio (onda, espectrograma, casillas de colores con el puntaje de cada sonido y botones para escuchar la grabación y cómo debía "
-                       "sonar) y el video de la boca con los puntos de los labios dibujados. «Cómo debió sonar» compara la voz del niño con una grabación correcta del proyecto (curvas de altura de la voz "
-                       "y de fuerza), y «cómo debió moverse la boca» compara los labios con el promedio de las grabaciones correctas de esa palabra.")
-    cambiar_con_titulo("Cómo se dice. Cada letra", "Resumen del informe.",
-                       "Arriba hay un aviso («esta es una guía, no un diagnóstico»), un resumen en palabras simples, un gráfico por sonido, una tabla palabra por palabra (sonido evaluado, resultado, tipo de "
-                       "error, dónde y confianza), el análisis de audio y de video por separado, un cuadro de qué parte usa IA y cuál usa reglas, recomendaciones y la comparación con evaluaciones "
-                       "anteriores del mismo niño (guardadas en el navegador).")
+    cambiar_con_titulo("Detección de errores. Una palabra va a", "Informe (tablero con pestañas).",
+                       "El informe es un tablero con poco texto y cinco pestañas: Resumen (cifras clave y aviso de que es una guía, no un diagnóstico), Palabras (una fila por palabra con su resultado), "
+                       "Fonemas (puntaje de cada sonido), Errores (sonido, tipo de error, dónde ocurre y confianza) y Cómo mejorar (las palabras y sonidos que conviene repetir, con una pista de cómo se hace). "
+                       "En un video subido, la pestaña Palabras incluye el reproductor y cada error permite saltar al instante exacto. En un audio subido, cada palabra tiene un botón que despliega la gráfica del sonido: "
+                       "la onda y el espectrograma de lo que dijo el niño frente a la voz de referencia, con una línea roja en el límite de cada sonido (los separa wav2vec 2.0 por alineación forzada, con "
+                       "cuadros de 20 ms), el puntaje de cada uno y una fila que marca los sonidos que cambian, faltan o sobran, rotulada como análisis de IA. El último informe se conserva al actualizar la página. Cada error y la pestaña Cómo mejorar tienen un botón «Practicar»: abre un juego de práctica con la palabra mal dicha y otras palabras con el mismo sonido (hasta 12, cada una con su dibujo o, si no tiene, con la palabra en letras grandes), con un botón «Así se dice» que reproduce la palabra despacio y sílaba por sílaba (nunca se dice sola), las sílabas y una pista de cómo mover la boca. Sirve tanto para la prueba con micrófono como para archivos subidos directamente, donde la palabra esperada se toma del nombre del archivo. La grabación se detiene sola cuando el niño termina de hablar, como en los modos de voz de los asistentes.")
+    cambiar_con_titulo("Cómo se dice. Cada letra", "Segunda opinión.",
+                       "La opinión de la boca (TCN + Conformer) y la del clasificador de audio se muestran como apoyo; para una palabra sin modelo propio se añade una opinión informativa de un clasificador "
+                       "entrenado con niños (Mendeley). La decisión final la toman las reglas de la figura 6.")
     cambiar_con_titulo("Prueba inicial y repaso.", "Detección de errores.",
                        "Una palabra se marca «posible dificultad» si se mide una sustitución, omisión, distorsión o adición del sonido evaluado, y «a revisar» si el puntaje GOP de ese sonido cae bajo −4,25. "
                        "La confianza es alta cuando coinciden el puntaje por sonido, el clasificador entrenado y la boca.")
@@ -387,8 +401,9 @@ def editar():
                  f"preescolares de Lima con la etiqueta de un terapeuta (logrado, omisión, sustitución o distorsión). Con los 85 audios originales, cada uno pasado por el mismo camino de la "
                  f"conversación y sabiendo la palabra pedida, la herramienta marcó un error en {mend_det} de los {mend_err_n} audios con error ({pct(mend_det, mend_err_n)} %) y dio una falsa alarma en "
                  f"{mend_fa} de los {mend_ok_n} audios logrados ({pct(mend_fa, mend_ok_n)} %). Cuando dio un resultado (sin contar los dudosos) acertó {m_dec.group(1)} de {m_dec.group(2)} "
-                 f"({m_dec.group(3)} %); dejó {m_dec.group(4)} de {m_dec.group(5)} audios como dudosos. Por tipo de error se detectaron: {tipos_txt}. En los errores detectados, el tipo "
-                 f"coincidió con el del terapeuta en {m_tipo.group(1)} de {m_tipo.group(2)}.")
+                 f"({m_dec.group(3)} %); dejó {m_dec.group(4)} de {m_dec.group(5)} audios como dudosos. Por tipo de error se detectaron: {tipos_txt}. En los errores marcados por las reglas, el tipo "
+                 f"coincidió con el del terapeuta en {m_tipo.group(1)} de {m_tipo.group(2)}. Antes del juez final eran 39 de 53 errores detectados (74 %), 10 falsas alarmas y 19 audios dudosos. "
+                 "Estas cifras son optimistas: el juez final se ajustó con esos mismos 85 audios; con validación cruzada por grupos el acierto de la combinación fue de 76 % a 77 %.")
     añadir_h("8.4.2 Validación con audios propios y fusión de opiniones")
     añadir_p("", f"Con 255 audios propios (palabras con la etiqueta «bien» o «mal» puesta por el sistema anterior, no por un profesional) se midió cada palabra con su sonido evaluado. Antes de la fusión "
                  f"de opiniones se aceptaron {a_ok} de {a_n} palabras bien dichas ({pct(a_ok, a_n)} %) y se detectaron {a_det} de {a_nm} mal dichas ({pct(a_det, a_nm)} %); después, {d_ok} de {d_n} "
@@ -411,7 +426,7 @@ def editar():
             "Las limitaciones son: (1) los modelos entrenados solo conocen 23 palabras (y «perro» en el audio) y aún no existe «CH / LL-Y»; (2) hay pocas grabaciones de niños y la mayoría de las "
             "pruebas usó voces adultas del proyecto; (3) el modelo visual no se validó con suficientes grabaciones reales (acertó 1 de 10 y 3 de 12 en pruebas preliminares) y de frente se ven "
             "labios y mandíbula, no la lengua; (4) las etiquetas de los audios propios las puso el sistema anterior, no un profesional; (5) en Mendeley hubo falsas alarmas y errores no "
-            "detectados, sobre todo en las distorsiones; (6) las cifras de validación comparten voces con el entrenamiento y pueden ser optimistas.")
+            "detectados, sobre todo en las distorsiones; (6) las cifras de validación comparten voces con el entrenamiento y el juez final se ajustó con los mismos audios con que se midió, por lo que pueden ser optimistas (el acierto honesto ronda 76 % a 77 %); (7) la gráfica del sonido solo existe para audios subidos y la voz de referencia es la de la mascota, no una grabación humana.")
     cambiar("Como trabajo futuro:",
             "Como trabajo futuro: incorporar más palabras y más grabaciones de niños con la etiqueta de un profesional; permitir que el profesional confirme cada error («es error» o «no es error») "
             "para medir el acierto real y reentrenar; guardar el historial de evaluaciones en la base de datos; y probar un reconocedor más preciso con voz infantil.")
@@ -456,6 +471,8 @@ def main():
     arbol = etree.parse(ruta)
     root = arbol.getroot()
     editar()
+    for origen, destino in (("pipeline1.png", "image8.png"), ("pipeline2.png", "image9.png"), ("metricas.png", "image14.png")):
+        shutil.copyfile(os.path.join(RAIZ, "scripts", "_tmp", "doc", "ll_nuevas", origen), os.path.join(TMP, "word", "media", destino))
     arbol.write(ruta, xml_declaration=True, encoding="UTF-8", standalone=True)
     # que Word actualice el índice al abrir
     s = open(os.path.join(TMP, "word", "settings.xml"), encoding="utf-8").read()

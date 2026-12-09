@@ -318,11 +318,11 @@ function Fila({ r, hallazgos }) {
   );
 }
 
-export default function Sesion({ respuestas, hallazgos, nombre }) {
+export default function Sesion({ respuestas, hallazgos, nombre, onPracticar }) {
   if (!respuestas?.length) return null;
   return (
     <section className="ses">
-      <Resumen respuestas={respuestas} hallazgos={hallazgos} nombre={nombre}
+      <Resumen respuestas={respuestas} hallazgos={hallazgos} nombre={nombre} onPracticar={onPracticar}
         palabras={<><div className="ses-cab"><span>Palabra y resultado</span><span>Audio</span><span>Video de la boca</span></div>{respuestas.map((r, i) => <Fila key={i} r={r} hallazgos={hallazgos} />)}</>} />
     </section>
   );

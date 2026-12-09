@@ -516,6 +516,9 @@ def score_word_in_sentence(wav_path, frase, palabra_objetivo, model, feature_ext
     scores_recortados = scores_por_fonema[inicio:fin]
 
     rangos_validos = [r for r in frame_ranges[inicio:fin] if r is not None]
+    # Dónde cae cada sonido de la palabra (segundos dentro del audio): alineación forzada de wav2vec 2.0, para dibujar la gráfica del sonido.
+    _mpf = waveform.shape[0] / max(log_probs.shape[1], 1) / TARGET_SAMPLE_RATE
+    tramos_s = [None if r is None else [round(r[0] * _mpf, 3), round((r[1] + 1) * _mpf, 3)] for r in frame_ranges[inicio:fin]]
     audio_recortado = None
     t_ini_s = t_fin_s = None
     if rangos_validos:
@@ -569,6 +572,7 @@ def score_word_in_sentence(wav_path, frase, palabra_objetivo, model, feature_ext
         "sospechosos": sospechosos,
         "reconocido_libre": " ".join(reconocido_libre),
         "sonido_reconocido": fonemas_a_texto_aproximado(ventana_reconocida),
+        "tramos_s": tramos_s,
         "ventana_reconocida": list(ventana_reconocida),     # los fonemas que el modelo oyó justo en esa palabra (para clasificar el error)
         "distancia_normalizada": normalizada,
         "palabra_reconocida": palabra_reconocida,

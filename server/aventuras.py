@@ -81,6 +81,21 @@ EMOJI = {
 # Las 6 imágenes más importantes (de las 23 entrenadas): cubren los 5 sonidos clave y varias combinaciones difíciles.
 #   carro (R fuerte) · flor (R suave, FL) · sopa (S, P) · globo (L, GL) · serpiente (S, R suave, P) · torre (R fuerte, TR)
 IMPORTANTES = [("r", "carro"), ("ɾ", "flor"), ("s", "sopa"), ("l", "globo"), ("p", "serpiente"), ("r", "torre")]
+# Un solo test de 6 preguntas. Cada vez que se inicia se sortea el estilo del juego (el tema cambia, las palabras y los sonidos medidos no).
+# Cada tema tiene su título y una consigna CLARA: siempre empieza por «¿Qué ves en la imagen?» y el tema solo cambia el final.
+TEMAS = [
+    {"titulo": "¡Código de Acceso!", "frases": {}, "generales": ["¿Qué ves en la imagen? ¡Toca el micrófono y dímelo!"]},
+    {"titulo": "¡Escáner de Misión!", "frases": {}, "generales": ["¿Qué ves en la imagen? ¡Toca el micrófono verde y cuéntame!"]},
+    {"titulo": "¡Teletransportación!", "frases": {}, "generales": ["¿Qué ves en la imagen? ¡Toca el micrófono y dime qué es!"]},
+]
+
+
+def consigna(tema, palabra, k=0):
+    """(título del tema, consigna) de la palabra en el tema indicado."""
+    t = TEMAS[int(tema or 0) % len(TEMAS)]
+    return t["titulo"], t["frases"].get(palabra) or t["generales"][k % len(t["generales"])]
+
+
 # Pista que da Foni si el niño no sabe qué es (no dice la palabra completa).
 PISTAS = {
     "carro": "Tiene cuatro ruedas y lo maneja papá. Empieza con «ca».",

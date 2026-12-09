@@ -161,7 +161,7 @@ def registrar(app, deps):
     def conv_siguiente(datos: dict):
         import conversacion as cv
         d = datos or {}
-        return cv.siguiente_pregunta(d.get("historial") or [], d.get("escenario") or None, d.get("nombre") or None)
+        return cv.siguiente_pregunta(d.get("historial") or [], d.get("escenario") or None, d.get("nombre") or None, d.get("palabras") or None)
 
     @r.post("/conversacion/turno")
     async def conv_turno(audio: UploadFile = File(...), nombre: str = Form(...), sesion_id: int = Form(None),
@@ -386,8 +386,43 @@ def registrar(app, deps):
                             h_["nota_fusion"] = "Dada por bien dicha: " + motivo + "."
             except Exception as e:
                 print(f"[AVISO] Fusión de opiniones: {e}", flush=True)
+            # CONTEXTO: se sabe de qué trata la pregunta («comida»). Una palabra que el reconocedor escribió y que NO es del tema pero está a un sonido de una que sí lo es
+            # («tota» por «torta») es esa palabra dicha mal; salvo que sea un nombre («mi tía Tota»), que no se evalúa.
+            tema = cv.palabras_del_tema(pregunta_id, objs)
+            try:
+                if calidad["ok"] and texto and pregunta_id != "c0" and tema:
+                    import archivo as _arc
+                    tema_n = {cv._sin_tildes(w) for w in tema}
+                    ya_h = {cv._sin_tildes(h.get("palabra") or "") for h in hallazgos} | {cv._sin_tildes(h.get("dicha") or "") for h in hallazgos}
+                    previa = ""
+                    for k_t, tk in enumerate(re.findall(r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+", texto)):
+                        s_t = cv._sin_tildes(tk)
+                        nombre = (tk[:1].isupper() and k_t > 0) or previa in cv._ANTES_DE_NOMBRE
+                        previa = s_t
+                        if nombre or len(s_t) < 4 or s_t in tema_n or s_t in ya_h or s_t in cv._COMUNES:
+                            continue
+                        resc_c = _arc.rescatar_en_contexto(tk.lower(), tema, deps, ev)
+                        if not resc_c or not any(e_["objetivo"] for e_ in resc_c["errores"]):
+                            continue
+                        pf_c = deps["puntuar_en_frase"](ruta_tmp, texto, tk.lower()) if deps.get("puntuar_en_frase") else None
+                        if pf_c and not _arc._corrobora(resc_c, list(pf_c.get("ventana_reconocida") or [])):
+                            continue
+                        err_c = [e_ for e_ in resc_c["errores"] if e_["objetivo"]]
+                        est_c = f"posible_{err_c[0]['tipo']}"
+                        fon_c = _arc.a_clave(err_c[0]["esperado"] or err_c[0]["producido"] or "")
+                        hallazgos.append({"frase": texto, "objetivo": resc_c["palabra"], "palabra": resc_c["palabra"], "dicha": resc_c["dicha"], "fonema": fon_c, "estado": est_c,
+                                          "etiqueta": ev.ETIQUETA_ESTADO.get(est_c, est_c), "errores": err_c, "esperado_ipa": " ".join(resc_c["esperados"]),
+                                          "producido_ipa": " ".join(resc_c["producidos"]), "via": "contexto", "confiable": True,
+                                          "nota_confianza": f"Por el tema de la pregunta, «{resc_c['dicha']}» es «{resc_c['palabra']}» dicha distinto.",
+                                          "t_inicio": round(pf_c.get("t_inicio") or 0.0, 2) if pf_c else None, "t_fin": round(pf_c.get("t_fin") or 0.0, 2) if pf_c else None,
+                                          "modelo_entrenado": _arc.clasificar_palabra(onda, (pf_c or {}).get("t_inicio") or 0.0, (pf_c or {}).get("t_fin") or 0.0, resc_c["palabra"], deps)})
+                        ya_h.add(s_t)
+            except Exception as e:
+                print(f"[AVISO] Análisis por contexto: {e}", flush=True)
             return {"transcripcion": texto, "calidad_ok": bool(calidad["ok"]), "hallo_palabra": hallo_obj,
-                    "dijo_no": cv.dijo_no(texto) if texto else False, "hallazgos": hallazgos}
+                    "dijo_no": cv.dijo_no(texto) if texto else False, "hallazgos": hallazgos,
+                    "frase_palabras": cv.clasificar_frase(texto, hallazgos, tema) if (texto and pregunta_id != "c0") else [],
+                    "menciono": cv.palabras_mencionadas(texto, tema) if (texto and pregunta_id != "c0") else []}
         finally:
             try:
                 os.remove(ruta_tmp)
@@ -422,8 +457,8 @@ def registrar(app, deps):
                 raise HTTPException(status_code=400, detail=str(e))
             if len(x) / ar.SR > ar.MAX_SEGUNDOS_ARCHIVO:
                 raise HTTPException(status_code=400, detail=f"El archivo dura más de {ar.MAX_SEGUNDOS_ARCHIVO // 60} minutos. Usa un trozo más corto.")
-            if len(x) / ar.SR < 1.0:
-                raise HTTPException(status_code=400, detail="El archivo es muy corto (menos de 1 segundo).")
+            if len(x) / ar.SR < 0.4:
+                raise HTTPException(status_code=400, detail="El archivo es muy corto (menos de medio segundo).")
             rutas = {}
 
             def guardar(palabra, fonema, an, cal, wav_bytes):

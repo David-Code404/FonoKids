@@ -4,11 +4,11 @@ import { pistaCara } from "./fonemas.js";
 
 // Sonido (como lo usa el análisis, en símbolos fonéticos) -> cómo se llama para la gente y qué clave de pista de boca usar.
 export const SONIDOS = {
-  r: { nombre: "R fuerte (RR)", clave: "rr", palabras: ["perro", "carro", "rana", "ratón"] },
-  "ɾ": { nombre: "R suave", clave: "r", palabras: ["pera", "loro", "caro", "mariposa"] },
-  s: { nombre: "S", clave: "s", palabras: ["sol", "sapo", "casa", "oso"] },
-  l: { nombre: "L", clave: "l", palabras: ["luna", "lápiz", "pelota", "leche"] },
-  p: { nombre: "P", clave: "p", palabras: ["pato", "papa", "pelo", "pan"] },
+  r: { nombre: "R fuerte (RR)", clave: "rr", palabras: ["perro", "carro", "rana", "ratón", "rosa", "reloj", "robot", "rey"] },
+  "ɾ": { nombre: "R suave", clave: "r", palabras: ["pera", "loro", "mariposa", "toro", "tortuga", "araña", "oro", "cara"] },
+  s: { nombre: "S", clave: "s", palabras: ["sol", "sapo", "casa", "oso", "silla", "sopa", "sandía", "serpiente"] },
+  l: { nombre: "L", clave: "l", palabras: ["luna", "lápiz", "pelota", "leche", "león", "lobo", "libro", "limón"] },
+  p: { nombre: "P", clave: "p", palabras: ["pato", "papa", "pan", "pollo", "pez", "pizza", "pie", "pelo"] },
   k: { nombre: "K / C", clave: "k", palabras: ["casa", "queso", "vaca", "taco"] },
   g: { nombre: "G", clave: "g", palabras: ["gato", "lago", "gorro", "tortuga"] },
   x: { nombre: "J", clave: "j", palabras: ["jirafa", "jugo", "caja", "ojo"] },
@@ -37,7 +37,10 @@ export function describirError(e) {
   if (e.tipo === "sustitucion") return `se oyó ${pro} en lugar de ${esp}`;
   if (e.tipo === "omision") return `no se oyó el sonido ${esp}`;
   if (e.tipo === "adicion") return `se agregó un sonido ${pro}`;
-  if (e.tipo === "distorsion") return `el sonido ${esp} sonó distorsionado`;
+  if (e.tipo === "distorsion") {
+    const suena = { "ʃ": "sh", "ɕ": "sh", "ʂ": "sh", "ʒ": "sh", "ʑ": "sh", "tɕ": "ch", "tʃ": "ch", "tʂ": "ch", "dʒ": "ch", "θ": "th (lengua entre los dientes)", "ð": "th (lengua entre los dientes)" }[e.producido];
+    return suena ? `se oyó una «${suena}» ${pro} en lugar de ${esp}: sonó distorsionado` : `el sonido ${esp} sonó distorsionado`;
+  }
   return `el sonido ${esp} sonó distinto`;
 }
 

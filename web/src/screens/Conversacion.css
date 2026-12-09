@@ -577,3 +577,10 @@
 .rs-aviso { background: #fff8e6; border: 1px solid #f0d58a; border-left: 6px solid #e0a31c; border-radius: 14px; padding: 12px 16px; margin: 0 0 14px; color: #5b4300; }
 .rs-aviso-t { font-weight: 800; font-size: 16px; margin-bottom: 8px; }
 .rs-aviso-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; } .rs-aviso-cols b { color: #8a5d00; } .rs-aviso-cols p { margin: 3px 0 0; font-size: 14.5px; line-height: 1.45; }
+
+/* varios archivos: una fila por archivo con la palabra que debía decir */
+.conv-esperados { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; }
+.conv-esperados .conv-esperado { flex-direction: row; align-items: center; gap: 10px; margin: 0; }
+.conv-esperados .conv-esperado span { flex: 1 1 55%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.conv-esperados .conv-esperado input { flex: 1 1 40%; min-width: 0; }
+.conv-esperados small { color: #6a7783; font-size: 12px; line-height: 1.35; }

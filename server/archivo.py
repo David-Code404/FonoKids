@@ -187,6 +187,36 @@ def rescatar_palabra(w, deps, ev):
     return {"palabra": lw, "esperados": lp, "producidos": pro, "errores": errores}
 
 
+def rescatar_en_contexto(w, palabras_contexto, deps, ev):
+    """Respuesta a una pregunta abierta («¿qué te gusta comer?»): si el reconocedor escribió una palabra que no está entre las esperadas («tota») pero a UN solo sonido de
+    distancia hay una palabra del tema («torta»), el niño dijo mal esa palabra. Solo con un candidato claro. Devuelve {palabra, esperados, producidos, errores} o None."""
+    try:
+        pro = [ev.norm(f) for f in deps["texto_a_fonemas"](w)]
+    except Exception:
+        return None
+    cands = []
+    for cw in dict.fromkeys(palabras_contexto):
+        if " " in cw or cw == w:
+            continue
+        try:
+            lp = [ev.norm(f) for f in deps["texto_a_fonemas"](cw)]
+        except Exception:
+            continue
+        if len(lp) < 4 or abs(len(lp) - len(pro)) > 1:
+            continue
+        dist, ops = _alinear(lp, pro)
+        if dist == 1:
+            cands.append((cw, lp, ops))
+    if len(cands) != 1:
+        return None
+    lw, lp, ops = cands[0]
+    pos = lambda i: "inicial" if i == 0 else "final" if i >= len(lp) - 1 else "medial"
+    errores = [{"indice": i, "posicion": pos(i), "esperado": e, "producido": pr, "objetivo": a_clave(e or pr or "") in CLAVE, "score_gop": None, "tipo": t,
+                "evidencia": f"Se oyó «{w}», que no es una palabra de este tema; se parece a «{lw}» con un sonido distinto.", "confianza": 0.55, "revisar": True}
+               for t, i, e, pr in ops]
+    return {"palabra": lw, "esperados": lp, "producidos": pro, "errores": errores, "dicha": w}
+
+
 def rescate_por_texto(texto, objetivo, deps, ev):
     """El niño responde a UNA imagen y se sabe qué palabra debía decir (`objetivo`). Si el reconocedor escribió OTRA palabra que está a UN solo sonido de distancia
     («opa» por «sopa», «gobo» por «globo», «pelo» por «perro»), lo más probable es que sea la palabra pedida dicha con un sonido de menos o cambiado: se
@@ -220,6 +250,81 @@ def rescate_por_texto(texto, objetivo, deps, ev):
                 "evidencia": f"Debía decir «{objetivo}» y se oyó «{w2}», que se diferencia en un solo sonido.", "confianza": 0.6, "revisar": False}
                for t, i, e, pr in ops]
     return {"palabra": objetivo, "esperados": esp, "producidos": pro, "errores": errores, "dicha": w2}
+
+
+_VOCALES = set("aeiouɑɐɒɔɛɜɪʊəɨɯøœyæ")
+# Sonidos que salen en lugar de la S cuando se distorsiona: «sh» (vasho), «ch» y la S con la lengua entre los dientes («th»).
+_SH = {"ʃ": "sh", "ɕ": "sh", "ʂ": "sh", "ʒ": "sh", "ʑ": "sh", "tɕ": "ch", "tʃ": "ch", "tʂ": "ch", "dʒ": "ch"}
+_TH = {"θ": "th", "ð": "th"}
+
+
+def _limpio(f):
+    f = "".join(c for c in (f or "") if not c.isdigit()).replace("ː", "").replace("ˈ", "").replace("ˌ", "").replace("ʰ", "").strip()
+    return "V" if f and f[0] in _VOCALES else f
+
+
+def distorsion_de_s(esperados, producidos):
+    """Si en el lugar de una S esperada el reconocedor oyó una «sh»/«ch» (vasho) o una «th» (lengua entre los dientes), devuelve ese error como DISTORSIÓN
+    (la S sigue siendo una S, pero sonó distinta). Las vocales se comparan sin detalle (el reconocedor las marca con tonos y variantes)."""
+    esp = [_limpio(f) for f in esperados]
+    pro = [_limpio(f) for f in producidos if _limpio(f)]
+    if "s" not in esp or not pro:
+        return []
+    errores, i = [], 0
+    for tipo, e, p in ev_alinear(esp, pro):
+        if tipo == "match" or tipo == "sub" or tipo == "del":
+            if e == "s" and tipo == "sub" and (p in _SH or p in _TH):
+                nom = _SH.get(p) or _TH.get(p)
+                pos = "inicial" if i == 0 else "final" if i >= len(esp) - 1 else "medial"
+                errores.append({"indice": i, "posicion": pos, "esperado": "s", "producido": p, "objetivo": True, "score_gop": None, "tipo": "distorsion",
+                                "evidencia": f"En lugar de /s/ se oyó una «{nom}» (/{p}/): la S salió distorsionada.", "confianza": 0.6, "revisar": False})
+            i += 1
+    return errores
+
+
+def _corrobora(resc, libre):
+    """¿El reconocedor de sonidos (`libre`) también falla en el MISMO sonido que marcó la palabra parecida? Compara con las vocales sin detalle.
+    Si no hay sonidos reconocidos no se puede comprobar y no se acepta."""
+    pro = [_limpio(f) for f in libre if _limpio(f)]
+    if not pro:
+        return False
+    esp = [_limpio(f) for f in resc["esperados"]]
+    fallo, i = set(), 0
+    for tipo, e, p in ev_alinear(esp, pro):
+        if tipo != "ins":
+            if tipo != "match":
+                fallo.add(i)
+            i += 1
+    return any(e.get("objetivo") and e.get("indice") in fallo for e in resc["errores"])
+
+
+def ev_alinear(a, b):
+    import evaluacion
+    return evaluacion.alinear(a, b)
+
+
+_JUEZ = {}
+
+
+def juez_combinado(diag, modelo_ent):
+    """Juez final de la palabra (models/combinado.joblib): une los puntajes por fonema de wav2vec2 (GOP), la distancia del reconocimiento libre y la
+    probabilidad de error de los embeddings de wav2vec2. Devuelve {prob_error, hay_error} o None si falta algún dato o el modelo no existe."""
+    if "m" not in _JUEZ:
+        ruta = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "models", "combinado.joblib")
+        try:
+            import joblib
+            _JUEZ["m"] = joblib.load(ruta)["modelo"] if os.path.exists(ruta) else None
+        except Exception:
+            _JUEZ["m"] = None
+    m = _JUEZ["m"]
+    sc = [s for s in ((diag or {}).get("scores") or []) if s is not None]
+    if m is None or not sc or not modelo_ent:
+        return None
+    pe = modelo_ent["prob"] if not modelo_ent["es_correcto"] else 1 - modelo_ent["prob"]
+    d = diag.get("distancia")
+    x = [[min(sc), float(np.mean(sc)), sum(s < -4 for s in sc) / len(sc), 1.0 if d is None else d, pe]]
+    p = float(m.predict_proba(x)[0, 1])
+    return {"prob_error": round(p, 2), "hay_error": p >= 0.5}
 
 
 def clasificar_palabra(onda, t0, t1, palabra, deps, sr=SR):
@@ -285,6 +390,7 @@ def analizar_voz(x, deps, ev, guardar=None, esperado="", ruta_video=None):
                 texto = (transcribir(onda) or "").strip() if transcribir else ""
                 conf = {}
             dado = frases_esperadas[k_seg] if k_seg < len(frases_esperadas) else (frases_esperadas[0] if len(frases_esperadas) == 1 and len(segs) == 1 else "")
+            texto_libre = texto                # lo que escribió el reconocedor: si es una palabra a un sonido de la pedida («tota» por «torta»), dice cuál fue el error
             if dado:                       # se mide contra lo que debía decir; no se duda de las palabras (las puso el profesional)
                 texto, conf = dado.lower(), {}
             if not texto:
@@ -292,6 +398,12 @@ def analizar_voz(x, deps, ev, guardar=None, esperado="", ruta_video=None):
             textos.append(texto)
             with open(ruta, "rb") as fh:
                 wav_bytes = fh.read()
+            # CONTEXTO de la grabación (sin pregunta): se deduce del tema del que habla («de postre» -> dulces). Una palabra a un sonido de otra de ese tema («tota» por «torta»)
+            # es esa palabra mal dicha, salvo que sea un nombre («mi tía Tota»).
+            import conversacion as _cvc
+            tema_c = [] if dado else _cvc.tema_de_texto(texto)
+            tema_cn = {_cvc._sin_tildes(x) for x in tema_c}
+            nombres_c = _cvc.nombres_propios(texto_libre if not dado else texto)
             vistas = {}
             for w in re.findall(r"[a-záéíóúüñ]+", texto.lower()):
                 if len(w) < 3 or vistas.get(w, 0) >= 2 or palabras >= MAX_PALABRAS:
@@ -301,6 +413,10 @@ def analizar_voz(x, deps, ev, guardar=None, esperado="", ruta_video=None):
                 if not pf or not pf.get("scores"):
                     continue
                 palabras += 1
+                # Lo que ve wav2vec 2.0 en esa palabra (sonidos reconocidos y puntaje de cada sonido): sirve para revisar y ajustar la decisión.
+                diag = {"fonemas": list(pf.get("fonemas") or []), "scores": [None if s is None else round(float(s), 2) for s in (pf.get("scores") or [])],
+                        "libre": list(pf.get("ventana_reconocida") or []), "texto_libre": texto_libre, "distancia": pf.get("distancia_normalizada"),
+                        "tiempos": [None if t is None else [round(a / SR + t[0], 3), round(a / SR + t[1], 3)] for t in (pf.get("tramos_s") or [])]}
                 # Confiable = lo que oyó el modelo en esa palabra se parece bastante a la palabra. Si no se parece nada, lo más probable es que el
                 # RECONOCEDOR DE TEXTO se haya equivocado («aboapultaeuorea»), no el niño: esa palabra no cuenta como error.
                 # En habla libre una palabra mal escrita por el reconocedor («uca» por «una») parece un error del niño. Por eso: (1) si Whisper dudó de la
@@ -311,18 +427,38 @@ def analizar_voz(x, deps, ev, guardar=None, esperado="", ruta_video=None):
                 confiable = pf.get("distancia_normalizada", 1.0) <= umbral and seguro
                 if dado:
                     confiable = True
+                resc = None
                 if not confiable and not dado:
                     resc = rescatar_palabra(w, deps, ev)
+                if resc is None and tema_c and len(w) >= 4 and _cvc._sin_tildes(w) not in tema_cn and _cvc._sin_tildes(w) not in nombres_c and _cvc._sin_tildes(w) not in _cvc._COMUNES:
+                    rc = rescatar_en_contexto(w, tema_c, deps, ev)
+                    if rc and any(e["objetivo"] for e in rc["errores"]) and _corrobora(rc, list(pf.get("ventana_reconocida") or [])):
+                        resc = rc
+                elif dado and texto_libre and len(frases_esperadas) <= 1:
+                    resc = rescate_por_texto(texto_libre, w, deps, ev)
+                    if resc and not any(e["objetivo"] for e in resc["errores"]):
+                        resc = None
+                    # Whisper a veces oye mal una palabra BIEN dicha («vera» por «vela»): solo cuenta si el reconocedor de sonidos también ve esa diferencia.
+                    if resc and not _corrobora(resc, list(pf.get("ventana_reconocida") or [])):
+                        resc = None
+                if resc is not None or (not confiable and not dado):
                     if resc:
                         t0r = (a / SR) + (pf.get("t_inicio") or 0.0)
                         t1r = (a / SR) + (pf.get("t_fin") or (pf.get("t_inicio") or 0.0))
                         err = [e for e in resc["errores"] if e["objetivo"]]
+                        modelo_r = clasificar_palabra(seg, pf.get("t_inicio") or 0.0, pf.get("t_fin") or 0.0, resc["palabra"], deps)
+                        camara_r = None
+                        if ruta_video and deps.get("opinion_visual") and (t1r - t0r) > 0.1:
+                            try:
+                                camara_r = deps["opinion_visual"](ruta_video, t0r, t1r, resc["palabra"])
+                            except Exception:
+                                camara_r = None
                         for f in sorted({e for e in resc["esperados"] if a_clave(e) in CLAVE}):
                             mios = [e for e in err if a_clave(e["esperado"] or e["producido"] or "") == a_clave(f)]
                             est = f"posible_{mios[0]['tipo']}" if mios else "correcta"
                             hallazgos.append({"objetivo": resc["palabra"], "palabra": resc["palabra"], "fonema": a_clave(f), "estado": est, "etiqueta": ev.ETIQUETA_ESTADO.get(est, est),
-                                              "errores": mios, "esperado_ipa": " ".join(resc["esperados"]), "producido_ipa": " ".join(resc["producidos"]), "via": "palabra_parecida",
-                                              "frase": texto, "t_inicio": round(t0r, 2), "t_fin": round(t1r, 2), "confiable": True, "modelo_entrenado": None, "camara": None})
+                                              "errores": mios, "esperado_ipa": " ".join(resc["esperados"]), "producido_ipa": " ".join(resc["producidos"]), "via": "palabra_parecida", "dicha": resc.get("dicha"),
+                                              "frase": texto, "t_inicio": round(t0r, 2), "t_fin": round(t1r, 2), "confiable": True, "modelo_entrenado": modelo_r, "camara": camara_r, "diag": diag})
                         continue
                 t0 = (a / SR) + (pf.get("t_inicio") or 0.0)
                 t1 = (a / SR) + (pf.get("t_fin") or (pf.get("t_inicio") or 0.0))
@@ -349,13 +485,22 @@ def analizar_voz(x, deps, ev, guardar=None, esperado="", ruta_video=None):
                         libre_alt = alt[2]
                     else:
                         libre_alt = libre
+                    # La S dicha como «sh», «ch» o «th»: el análisis por puntajes la deja «a revisar»; aquí se dice qué se oyó (distorsión).
+                    if a_clave(f) == "s" and not an["errores"] and an["estado"] in ("requiere_revision", "correcta"):
+                        dis = distorsion_de_s(esperados, libre_alt)
+                        if dis:
+                            an = {**an, "estado": "posible_distorsion", "etiqueta": ev.ETIQUETA_ESTADO["posible_distorsion"], "errores": dis}
                     # Si lo que falló es OTRO sonido de la palabra (la «i» de «siete»), para este sonido (la S) la palabra está bien.
                     if an["estado"].startswith("posible") and not any(e.get("objetivo") for e in an["errores"]):
                         an = {**an, "estado": "correcta", "etiqueta": ev.ETIQUETA_ESTADO["correcta"], "errores": []}
+                    # Juez final: si el análisis por reglas no pudo decidir («a revisar»), se decide con la suma de señales de wav2vec2.
+                    juez = juez_combinado(diag, modelo_ent) if (dado and not an["errores"]) else None
+                    if juez and an["estado"] == "requiere_revision" and not juez["hay_error"]:
+                        an = {**an, "estado": "correcta", "etiqueta": ev.ETIQUETA_ESTADO["correcta"]}
                     hallazgos.append({"objetivo": w, "palabra": w, "fonema": a_clave(f), "estado": an["estado"], "etiqueta": an["etiqueta"],
                                       "errores": an["errores"], "esperado_ipa": an["esperado_ipa"], "producido_ipa": " ".join(libre_alt), "via": "archivo", "frase": texto,
                                       "t_inicio": round(t0, 2), "t_fin": round(t1, 2), "confiable": confiable,
-                                      "modelo_entrenado": modelo_ent, "camara": camara})
+                                      "modelo_entrenado": modelo_ent, "camara": camara, "diag": diag, "juez": juez})
                     if guardar:
                         guardar(w, a_clave(f), an, cal, wav_bytes)
         finally:

@@ -1,4 +1,5 @@
 import test from "node:test";
+import { silabas } from "../src/fonemas.js";
 import assert from "node:assert/strict";
 import { armarResultados, describirError, sacarNombre, armarResumenParaIA, armarEventos, armarImportante, formatoTiempo, fraseConPalabra, sonidosMarcados, agruparEventos } from "../src/resultados.js";
 
@@ -156,4 +157,17 @@ test("lo que más importa trae el porcentaje de palabras con error de cada sonid
   ];
   const r = armarImportante(h, armarEventos(h));
   assert.equal(r.problemas[0].porcentaje, 50);
+});
+
+test("la distorsión de la S dice qué se oyó (sh, ch o th)", () => {
+  assert.match(describirError({ tipo: "distorsion", esperado: "s", producido: "tɕ" }), /«ch»/);
+  assert.match(describirError({ tipo: "distorsion", esperado: "s", producido: "ʃ" }), /«sh»/);
+  assert.match(describirError({ tipo: "distorsion", esperado: "s", producido: "θ" }), /th/);
+  assert.match(describirError({ tipo: "distorsion", esperado: "r" }), /sonó distorsionado/);
+});
+
+test("separa las palabras en sílabas para mostrarle al niño cómo se dicen", () => {
+  const casos = { luna: "lu-na", zapato: "za-pa-to", serpiente: "ser-pien-te", perro: "pe-rro", sandía: "san-dí-a", mariposa: "ma-ri-po-sa", flauta: "flau-ta", arete: "a-re-te",
+    collar: "co-llar", león: "le-ón", chancho: "chan-cho", plátano: "plá-ta-no", queso: "que-so", sol: "sol" };
+  for (const [p, e] of Object.entries(casos)) assert.equal(silabas(p).join("-"), e, p);
 });

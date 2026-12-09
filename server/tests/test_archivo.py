@@ -60,5 +60,61 @@ class ArchivoTest(unittest.TestCase):
             os.remove(ruta)
 
 
+
+
+class DistorsionDeSTest(unittest.TestCase):
+    def test_vasho_se_marca_como_distorsion_de_la_s(self):
+        # lo que oyó el reconocedor con «vasho»: «w ɑ5 tɕ u5» frente a «b a s o» (las vocales llevan tonos y variantes)
+        e = ar.distorsion_de_s(["b", "a", "s", "o"], ["w", "ɑ5", "tɕ", "u5"])
+        self.assertEqual(len(e), 1)
+        self.assertEqual((e[0]["tipo"], e[0]["esperado"], e[0]["producido"], e[0]["posicion"]), ("distorsion", "s", "tɕ", "medial"))
+        self.assertIn("ch", e[0]["evidencia"])
+
+    def test_sh_y_th(self):
+        self.assertIn("sh", ar.distorsion_de_s(["b", "a", "s", "o"], ["b", "a", "ʃ", "o"])[0]["evidencia"])
+        self.assertIn("th", ar.distorsion_de_s(["s", "o", "p", "a"], ["θ", "o", "p", "a"])[0]["evidencia"])
+
+    def test_s_bien_dicha_no_da_error(self):
+        self.assertEqual(ar.distorsion_de_s(["b", "a", "s", "o"], ["b", "ɑ5", "s", "o"]), [])
+
+    def test_sin_s_esperada_no_hay_error(self):
+        self.assertEqual(ar.distorsion_de_s(["t", "o", "r", "t", "a"], ["t", "o", "ʃ", "t", "a"]), [])
+
+    def test_otra_sustitucion_de_la_s_no_se_confunde(self):
+        self.assertEqual(ar.distorsion_de_s(["s", "o", "p", "a"], ["t", "o", "p", "a"]), [])
+
+
+class CorroboracionTest(unittest.TestCase):
+    RESC = {"esperados": ["t", "o", "r", "t", "a"], "errores": [{"objetivo": True, "indice": 2}]}
+
+    def test_acepta_si_el_reconocedor_de_sonidos_tambien_falla_en_ese_sonido(self):
+        self.assertTrue(ar._corrobora(self.RESC, ["t", "o", "t", "a"]))
+
+    def test_no_acepta_si_el_reconocedor_oye_bien_la_palabra(self):
+        self.assertFalse(ar._corrobora(self.RESC, ["t", "ɔ5", "r", "t", "a"]))
+
+    def test_no_acepta_sin_sonidos_reconocidos(self):
+        self.assertFalse(ar._corrobora(self.RESC, []))
+
+
+class JuezCombinadoTest(unittest.TestCase):
+    MAL = {"scores": [-9.0, -8.0, -7.0, -6.0], "distancia": 0.8}
+    BIEN = {"scores": [1.0, 2.0, 1.5, 2.5], "distancia": 0.0}
+
+    def test_sin_modelo_de_audio_no_decide(self):
+        self.assertIsNone(ar.juez_combinado(self.MAL, None))
+
+    def test_sin_puntajes_no_decide(self):
+        self.assertIsNone(ar.juez_combinado({"scores": [None], "distancia": 0.0}, {"prob": 0.9, "es_correcto": False}))
+
+    def test_puntajes_malos_y_embeddings_de_error_dan_error(self):
+        r = ar.juez_combinado(self.MAL, {"prob": 0.9, "es_correcto": False})
+        self.assertTrue(r["hay_error"])
+
+    def test_puntajes_buenos_y_embeddings_correctos_dan_correcta(self):
+        r = ar.juez_combinado(self.BIEN, {"prob": 0.9, "es_correcto": True})
+        self.assertFalse(r["hay_error"])
+
+
 if __name__ == "__main__":
     unittest.main()

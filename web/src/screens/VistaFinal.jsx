@@ -4,11 +4,12 @@ import { capturarRostros } from "../rostros.js";
 import Forma from "./Forma.jsx";
 import Informe from "./Informe.jsx";
 import Sesion from "./Sesion.jsx";
+import Resumen from "./Resumen.jsx";
 
 // Vista final resumida. A un lado el video (o audio) con una marca roja en cada error; al otro, una tarjeta por error con la CARA del niño en
 // ese momento, la frase donde se equivocó (con la palabra resaltada) y en qué sonido falló. Al tocar una tarjeta, el video va ahí y se reproduce.
 // Debajo: lo que más importa y cómo mejorar.
-export default function VistaFinal({ hallazgos, archivo, duracion, respuestas = [], nombre = "" }) {
+export default function VistaFinal({ hallazgos, archivo, archivos = [], duracion, respuestas = [], nombre = "", frases = [], onPracticar }) {
   const eventos = useMemo(() => armarEventos(hallazgos), [hallazgos]);
   const imp = useMemo(() => armarImportante(hallazgos, eventos), [hallazgos, eventos]);
   const grupos = useMemo(() => agruparEventos(eventos), [eventos]);
@@ -60,77 +61,31 @@ export default function VistaFinal({ hallazgos, archivo, duracion, respuestas = 
   function cambiarVel(x) { setVel(x); if (medio.current) medio.current.playbackRate = x; }
   const top = imp.problemas.slice(0, 3);
   const modoSesion = respuestas.length > 0;
+  // Palabras del video: una fila por palabra distinta (en orden de aparición)
+  const palabrasVideo = useMemo(() => {
+    const vistas = new Map();
+    for (const h of hallazgos) {
+      const w = String(h.objetivo || h.palabra || "").toLowerCase();
+      if (!w) continue;
+      const t = typeof h.t_inicio === "number" ? h.t_inicio : 1e9;
+      if (!vistas.has(w) || t < vistas.get(w)) vistas.set(w, t);
+    }
+    return [...vistas.entries()].sort((x, y) => x[1] - y[1]).map(([w]) => ({ palabra: w, imagen: "" }));
+  }, [hallazgos]);
+  const reproductor = url ? (
+    <div className="db-media">
+      {esVideo
+        ? <video ref={medio} src={url} controls playsInline preload="auto" onError={() => setFalloVideo(true)} onLoadedMetadata={(ev) => setDur(ev.currentTarget.duration || duracion || 0)} onLoadedData={() => setListo(true)} />
+        : <audio ref={medio} src={url} controls onLoadedMetadata={(ev) => setDur(ev.currentTarget.duration || duracion || 0)} />}
+      {falloVideo && <p className="db-vacio">Este navegador no puede mostrar el video; el análisis sí se hizo con su audio.</p>}
+      <div className="vf-ctrl"><span>Velocidad</span>{[0.5, 0.75, 1].map((x) => <button key={x} className={vel === x ? "on" : ""} onClick={() => cambiarVel(x)}>{x === 1 ? "1×" : `${x}×`}</button>)}</div>
+    </div>
+  ) : <p className="db-vacio">Sin archivo para reproducir.</p>;
   return (
     <div className="vf">
-      {modoSesion && <Sesion respuestas={respuestas} hallazgos={hallazgos} nombre={nombre} />}
-      {!modoSesion && <div className={`vf-cuerpo ${url ? "con-medio" : ""} ${grande ? "grande" : ""}`}>
-        {url && (
-          <div className="vf-medio">
-            {esVideo
-              ? <video ref={medio} src={url} controls playsInline preload="auto" onError={() => setFalloVideo(true)} onLoadedMetadata={(ev) => setDur(ev.currentTarget.duration || duracion || 0)} onLoadedData={() => setListo(true)} />
-              : <audio ref={medio} src={url} controls onLoadedMetadata={(ev) => setDur(ev.currentTarget.duration || duracion || 0)} />}
-            {falloVideo && <p className="vf-aviso">Este navegador no puede mostrar el video (formato o códec no compatible). El análisis sí se hizo con su audio; para verlo, conviértelo a mp4 (H.264) o webm.</p>}
-            <div className="vf-ctrl">
-              <button onClick={() => setGrande((g) => !g)}>{grande ? "⤡ Video normal" : "⤢ Ver video grande"}</button>
-              <span>Velocidad</span>
-              {[0.5, 0.75, 1].map((x) => <button key={x} className={vel === x ? "on" : ""} onClick={() => cambiarVel(x)}>{x === 1 ? "1×" : `${x}×`}</button>)}
-            </div>
-            {dur > 0 && conTiempos && (
-              <div className="vf-linea" title="Cada marca roja es un error">
-                {grupos.filter((e) => e.t !== null).map((e, i) => (
-                  <button key={i} className={activo === i ? "on" : ""} style={{ left: `${Math.min(99, (e.t / dur) * 100)}%` }} onClick={() => ir(e, i)} aria-label={`Error en ${formatoTiempo(e.t)}`} />
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-        <div className="vf-errores">
-          <h3>{grupos.length ? `Errores detectados (${grupos.length} ${grupos.length === 1 ? "palabra" : "palabras"})` : "Errores detectados"}</h3>
-          {!grupos.length && <p className="vf-vacio">No se encontró ningún error medido con confianza en esta {archivo ? "grabación" : "conversación"}.</p>}
-          <ul>
-            {grupos.map((g, i) => <Tarjeta key={i} g={g} cara={caras[i]} activo={activo === i} esVideo={esVideo} alTocar={() => ir(g, i)} />)}
-          </ul>
-          {grupos.length > 0 && <p className="vf-leyenda">Los símbolos entre / / son sonidos (alfabeto fonético). <b className="vf-rojo">Rojo</b> = sonido con error. «Se oyó» es lo que el modelo reconoció en esa palabra.</p>}
-        </div>
-      </div>}
-
-      {!modoSesion && <Informe hallazgos={hallazgos} resumido={false} />}
-      {!modoSesion && <Forma hallazgos={hallazgos} archivo={archivo} medio={medio} alIr={ir} />}
-
-      {!modoSesion && <section className="vf-importa">
-        <h3>Sonidos más afectados</h3>
-        {!top.length ? <p>Sin sonidos con problemas.</p> : (
-          <div className="vf-tarjetas">
-            {top.map((s, i) => (
-              <div className="vf-tarjeta" key={s.fonema}>
-                <span className="vf-num">{i + 1}</span>
-                <b>{s.nombre}</b>
-                <span>{s.errores} {s.errores === 1 ? "error" : "errores"} en {s.palabras} {s.palabras === 1 ? "palabra" : "palabras"} <b className="vf-pct">({s.porcentaje} %)</b></span>
-                <small>{s.ejemplos.map((p) => `«${p}»`).join(" ")}</small>
-              </div>
-            ))}
-          </div>
-        )}
-        {(imp.bien.length > 0 || imp.dudosas > 0) && (
-          <p className="vf-resto">
-            {imp.bien.length > 0 && <>Sin problema: <b>{imp.bien.join(", ")}</b>. </>}
-            {imp.dudosas > 0 && <>No se pudieron medir bien {imp.dudosas} {imp.dudosas === 1 ? "palabra" : "palabras"} (el reconocedor no las entendió; no se cuentan como error).</>}
-          </p>
-        )}
-      </section>}
-
-      {!modoSesion && top.length > 0 && (
-        <section className="vf-mejorar">
-          <h3>Cómo trabajarlos</h3>
-          {top.map((s) => (
-            <div className="vf-mej" key={s.fonema}>
-              <b>{s.nombre}</b>
-              <span>{s.pista ? `${s.pista.parte} ${s.pista.texto}.` : ""} Decirlo solo, despacio y frente a un espejo; luego repetir: <i>{s.practicar.join(", ")}</i>.</span>
-            </div>
-          ))}
-          <p className="vf-nota">Volver a evaluar en unos días para ver si cambió. Son posibles dificultades, no un diagnóstico: un profesional debe confirmarlas.</p>
-        </section>
-      )}
+      {modoSesion
+        ? <Sesion respuestas={respuestas} hallazgos={hallazgos} nombre={nombre} onPracticar={onPracticar} />
+        : <Resumen respuestas={palabrasVideo} hallazgos={hallazgos} nombre={nombre} palabras={reproductor} archivo={archivo} archivos={archivos} onIr={(t) => ir({ t }, 0)} onPracticar={onPracticar} frases={frases} />}
     </div>
   );
 }
