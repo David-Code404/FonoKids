@@ -43,7 +43,7 @@ class PlanificadorTest(unittest.TestCase):
             h.append({"id": p["id"], "fonema": p["fonema"], "hallo_palabra": False})
             n += 1
             self.assertLess(n, 60)
-        self.assertEqual(n, 1 + 6)                                 # el saludo y 6 imágenes
+        self.assertEqual(n, len(cv.CALENTAMIENTO) + 6)              # conocer al niño (nombre, edad, familia) y 6 preguntas
 
     def test_encuentra_la_palabra_aunque_diga_diminutivo_o_plural(self):
         o = [{"palabra": "perro", "fonema": "r"}]
@@ -125,7 +125,8 @@ class TestCharlaAbierta(unittest.TestCase):
             self.assertNotIn("imagen", p)
             vistas.append(p["id"]); h.append({"id": p["id"], "fonema": p["fonema"], "hallo_palabra": False})
         self.assertEqual(vistas[0], "c0")
-        self.assertLessEqual(len(vistas), cv.MAX_PREGUNTAS + 1)
+        self.assertLessEqual(len(vistas), cv.MAX_PREGUNTAS + len(cv.CALENTAMIENTO))
+        self.assertEqual(vistas[:3], ["c0", "c1", "c2"])          # primero conoce al niño: nombre, edad y curso, con quién vive
         self.assertGreaterEqual(len(vistas), 4)
 
     def test_tota_es_torta_mal_dicha_pero_mi_tia_tota_es_un_nombre(self):
@@ -147,3 +148,16 @@ class TestContextoDeGrabacionLibre(unittest.TestCase):
         self.assertEqual(cv.tema_de_texto("hoy fui al colegio"), cv.palabras_del_tema("zzz") or cv.tema_de_texto("hoy fui al colegio"))
         self.assertIn("tota", cv.nombres_propios("Mi tía Tota es buena"))
         self.assertNotIn("tota", cv.nombres_propios("de postre me gusta la tota"))
+
+
+class TestFormasDeLaMismaPalabra(unittest.TestCase):
+    def test_corre_no_es_correr_mal_dicho_pero_pedo_si_es_perro(self):
+        import sys, archivo as ar, evaluacion as ev
+        sys.path.insert(0, "scripts")
+        import audio_pronunciation as ap
+        deps = {"texto_a_fonemas": ap.texto_a_fonemas}
+        tema = cv.tema_de_texto("el pedo corre por el parque")
+        self.assertIsNone(ar.rescatar_en_contexto("corre", tema, deps, ev))
+        r = ar.rescatar_en_contexto("pedo", tema, deps, ev)
+        self.assertEqual(r["palabra"], "perro")
+        self.assertEqual([(e["tipo"], e["esperado"], e["producido"]) for e in r["errores"]], [("sustitucion", "r", "d")])

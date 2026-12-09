@@ -47,6 +47,8 @@ _BANCO = [
 # Calentamiento: solo el saludo (el nombre). Después van 5 preguntas, cada una pide VARIAS palabras para tener más muestras de cada sonido.
 CALENTAMIENTO = [
     ("c0", None, "¡Hola! Yo soy Foni, tu amigo. ¿Y tú cómo te llamas?", []),
+    ("c1", None, "¡Qué bonito nombre! ¿Cuántos años tienes? ¿En qué curso estás?", []),
+    ("c2", None, "¿Con quién vives? ¿Tienes hermanitos o alguna mascota?", []),
 ]
 
 # Orden de observación: primero los sonidos clave del proyecto.
@@ -299,7 +301,7 @@ def _siguiente_imagenes(historial, escenario=None):
     nada, se pasa a la siguiente."""
     from aventuras import EMOJI, PISTAS, consigna, lista_de_imagenes
     hechos = {t.get("id") for t in historial}
-    for c in CALENTAMIENTO:
+    for c in CALENTAMIENTO[:1]:
         if c[0] not in hechos:
             return _como_dict(c)
     for k, (fon, w) in enumerate(lista_de_imagenes()):

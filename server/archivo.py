@@ -187,6 +187,9 @@ def rescatar_palabra(w, deps, ev):
     return {"palabra": lw, "esperados": lp, "producidos": pro, "errores": errores}
 
 
+_sin_t = lambda t: "".join(c for c in unicodedata.normalize("NFD", str(t).lower().replace("ñ", "#")) if unicodedata.category(c) != "Mn").replace("#", "ñ")
+
+
 def rescatar_en_contexto(w, palabras_contexto, deps, ev):
     """Respuesta a una pregunta abierta («¿qué te gusta comer?»): si el reconocedor escribió una palabra que no está entre las esperadas («tota») pero a UN solo sonido de
     distancia hay una palabra del tema («torta»), el niño dijo mal esa palabra. Solo con un candidato claro. Devuelve {palabra, esperados, producidos, errores} o None."""
@@ -197,6 +200,10 @@ def rescatar_en_contexto(w, palabras_contexto, deps, ev):
     cands = []
     for cw in dict.fromkeys(palabras_contexto):
         if " " in cw or cw == w:
+            continue
+        # «corre» / «correr», «pasea» / «pasear», «perros» / «perro»: es otra forma de la misma palabra, no una palabra mal dicha.
+        wn, cn = _sin_t(w), _sin_t(cw)
+        if cn.startswith(wn) or wn.startswith(cn):
             continue
         try:
             lp = [ev.norm(f) for f in deps["texto_a_fonemas"](cw)]

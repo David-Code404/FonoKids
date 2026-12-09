@@ -462,7 +462,7 @@ export default function ConversacionScreen() {
         const r = await conversacionTurno(blob, { nombre: clave, sesionId: sesion, preguntaId: p.id, fonema: p.fonema || "", objetivos: p.objetivos });
         if (!r.transcripcion || r.calidad_ok === false) return null;
         setHistorial((h) => h.map((t) => (t.id === p.id ? { ...t, hallo_palabra: r.hallo_palabra, dijo_no: r.dijo_no } : t)));
-        if (p.id !== "c0") setFrases((f) => [...f, { pregunta: p.pregunta, texto: r.transcripcion, palabras: r.frase_palabras || [] }]);
+        if (p.id !== "c0") setFrases((f) => [...f, { pregunta: p.pregunta, texto: r.transcripcion, palabras: r.frase_palabras || [], perfil: p.id === "c1" || p.id === "c2" }]);
         if (p.id === "c0") { const n = sacarNombre(r.transcripcion); setNombreDicho(n); nombreRef.current = n; }
         registrarHallazgos(p, r, videoListo);
         return r;
@@ -511,7 +511,7 @@ export default function ConversacionScreen() {
         decir(`¡Casi! Te ayudo. ${p.pista || ""} Dime otra vez, ¿qué ves en la imagen?`);
         return;
       }
-      if (p.id !== "c0" && r.transcripcion) setFrases((f) => [...f, { pregunta: p.pregunta, texto: r.transcripcion, palabras: r.frase_palabras || [] }]);
+      if (p.id !== "c0" && r.transcripcion) setFrases((f) => [...f, { pregunta: p.pregunta, texto: r.transcripcion, palabras: r.frase_palabras || [], perfil: p.id === "c1" || p.id === "c2" }]);
       if (p.id === "c0" && r.transcripcion) { const n = sacarNombre(r.transcripcion); setNombreDicho(n); nombreRef.current = n; }   // «me llamo Ana» -> Ana
       if (String(p.id).startsWith("img_")) {
         const vbR = await videoListo;
@@ -586,7 +586,7 @@ export default function ConversacionScreen() {
           <section className="conv-opcion">
             <div className="conv-icono">🎙️</div>
             <h2>Grabar al niño</h2>
-            <p>Foni <b>conversa</b> con el niño: le hace preguntas y él contesta hablando, como en una charla. Usa el <b>micrófono y la cámara</b>. Son unas 6 preguntas: unos 3 minutos.</p>
+            <p>Foni <b>conversa</b> con el niño: le hace preguntas y él contesta hablando, como en una charla. Usa el <b>micrófono y la cámara</b>. Foni primero lo conoce (nombre, edad, familia) y luego sigue la charla: son unas 9 preguntas, unos 5 minutos.</p>
             <button className="conv-boton conv-grande" disabled={!acepta} onClick={() => empezar(null)}>🎙️ Empezar a grabar</button>
           </section>
           <section className="conv-opcion">

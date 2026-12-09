@@ -513,3 +513,18 @@ input::selection, textarea::selection { background: rgba(56, 189, 248, .45); }
 .db-resumen-fila.ok { border-left-color: #22c55e; } .db-resumen-fila.ok .db-etiqueta { background: rgba(34, 197, 94, .25); color: #86efac; }
 .db-resumen-fila.mal { border-left-color: #f43f5e; } .db-resumen-fila.mal .db-etiqueta { background: rgba(244, 63, 94, .3); color: #fecdd3; }
 .db-resumen-fila.dud { border-left-color: #f59e0b; } .db-resumen-fila.dud .db-etiqueta { background: rgba(245, 158, 11, .28); color: #fde68a; }
+
+/* Frase de un audio/video subido: la palabra mal dicha, lo que debió ser y el tipo de falla. */
+.db-falla { margin: 6px 0 10px; padding: 10px 14px; border-radius: 12px; background: rgba(244, 63, 94, .1); border-left: 4px solid #f43f5e; }
+.db-falla > b { font-size: 18px; } .db-falla > b i { font-style: normal; opacity: .7; }
+.db-falla .db-tipo { margin-left: 10px; }
+.db-falla p { margin: 4px 0 8px; font-size: 14px; opacity: .85; line-height: 1.4; }
+.db-falla-bt { display: flex; gap: 8px; flex-wrap: wrap; }
+.db-falla-bt button { background: rgba(34, 211, 238, .1); border: 1px solid rgba(34, 211, 238, .4); color: var(--cian); border-radius: 10px; padding: 5px 12px; cursor: pointer; font-weight: 700; }
+
+/* Letrero sobre el video en el momento de la palabra mal dicha. */
+.db-video-caja { position: relative; }
+.db-video-caja .db-letrero { position: absolute; left: 12px; right: 12px; bottom: 54px; padding: 10px 14px; border-radius: 12px; background: rgba(15, 23, 42, .88); border: 2px solid #f43f5e; color: #fff; pointer-events: none; text-align: center; }
+.db-letrero b { font-size: 20px; } .db-letrero b em { font-style: normal; color: #86efac; } .db-letrero b s { color: #fda4af; }
+.db-letrero small { display: block; margin-top: 2px; opacity: .85; font-size: 13px; }
+.db-video-caja .db-letrero.est { position: static; margin-top: 8px; }

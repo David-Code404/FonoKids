@@ -171,3 +171,20 @@ test("separa las palabras en sílabas para mostrarle al niño cómo se dicen", (
     collar: "co-llar", león: "le-ón", chancho: "chan-cho", plátano: "plá-ta-no", queso: "que-so", sol: "sol" };
   for (const [p, e] of Object.entries(casos)) assert.equal(silabas(p).join("-"), e, p);
 });
+
+test("frase subida: «pedo» se marca mal y se dice que debió ser «perro»", async () => {
+  const { armarFrasesArchivo } = await import("../src/resultados.js");
+  const frase = "el pedo corre por el parque";
+  const h = (palabra, estado, extra = {}) => ({ objetivo: palabra, palabra, fonema: "r", estado, frase, confiable: true, t_inicio: 1.2, t_fin: 1.6, errores: [], ...extra });
+  const hs = [
+    h("perro", "posible_sustitucion", { dicha: "pedo", esperado_ipa: "p e r o", producido_ipa: "p e d o", errores: [{ indice: 2, posicion: "medial", esperado: "r", producido: "d", tipo: "sustitucion", objetivo: true }] }),
+    h("parque", "correcta", { fonema: "p", t_inicio: 2.3, t_fin: 2.8 }),
+  ];
+  const [f] = armarFrasesArchivo(hs);
+  const pedo = f.palabras.find((x) => x.w === "pedo");
+  assert.equal(pedo.estado, "mal");
+  assert.equal(pedo.quiso, "perro");
+  assert.equal(pedo.tipo, "sustitucion");
+  assert.equal(f.palabras.find((x) => x.w === "parque").estado, "bien");
+  assert.equal(f.palabras.find((x) => x.w === "corre").estado, "sin_medir");
+});

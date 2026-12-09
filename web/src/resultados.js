@@ -131,10 +131,34 @@ export function armarEventos(hallazgos = []) {
       vistos.add(clave);
       ev.push({ t: typeof h.t_inicio === "number" ? h.t_inicio : null, tFin: typeof h.t_fin === "number" ? h.t_fin : null, palabra: h.palabra, fonema: f,
         nombre: SONIDOS[f].nombre, tipo: e.tipo, esperado: e.esperado || null, texto: describirError(e), esperado_ipa: h.esperado_ipa || "", oido: h.producido_ipa || "",
-        frase: h.frase || "", modelo_entrenado: h.modelo_entrenado || null, camara: h.camara || null, indice: typeof e.indice === "number" ? e.indice : null, producido: e.producido || null, posicion: e.posicion || null });
+        frase: h.frase || "", dicha: h.dicha || null, modelo_entrenado: h.modelo_entrenado || null, camara: h.camara || null, indice: typeof e.indice === "number" ? e.indice : null, producido: e.producido || null, posicion: e.posicion || null });
     }
   }
   return ev.sort((a, b) => (a.t ?? 1e9) - (b.t ?? 1e9));
+}
+
+// Las frases de un audio o video subido, palabra por palabra: cada palabra en su color (bien, mal, a revisar, sin medir) y, si es una palabra mal dicha, lo que
+// dijo («pedo»), lo que quería decir («perro»), el tipo de falla y en qué momento del video cae. Una frase = el texto que oyó el reconocedor en ese tramo.
+export function armarFrasesArchivo(hallazgos = []) {
+  const sT = (t) => sinTildes(t).replace(/[^a-zñ]/g, "");
+  const frases = [...new Set(hallazgos.map((h) => h.frase).filter(Boolean))];
+  return frases.map((texto) => {
+    const hs = hallazgos.filter((h) => h.frase === texto);
+    const palabras = String(texto).split(/\s+/).filter(Boolean).map((w) => {
+      const k = sT(w);
+      const mios = hs.filter((h) => sT(h.dicha || h.objetivo || h.palabra) === k);
+      if (!k || !mios.length) return { w, estado: "sin_medir" };
+      const ev = armarEventos(mios)[0];
+      if (ev) {
+        const dicha = mios.find((h) => h.dicha)?.dicha || null;
+        return { w, estado: "mal", quiso: dicha ? (ev.palabra || mios[0].objetivo) : null, dicha, tipo: ev.tipo, texto: ev.texto, sonido: ev.nombre, posicion: ev.posicion, esperado_ipa: ev.esperado_ipa, oido: ev.oido, t: ev.t, tFin: ev.tFin };
+      }
+      if (mios.every((h) => h.confiable === false)) return { w, estado: "sin_medir" };
+      if (mios.some((h) => h.estado === "requiere_revision")) return { w, estado: "revisar", t: mios[0].t_inicio ?? null };
+      return { w, estado: "bien" };
+    });
+    return { texto, palabras };
+  }).filter((f) => f.palabras.some((p) => p.estado !== "sin_medir"));
 }
 
 // Lo que más importa: los sonidos con errores, del que más tiene al que menos; los que salieron bien; y cuántas palabras no se pudieron medir.

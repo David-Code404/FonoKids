@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { agruparEventos, armarEventos, armarImportante, formatoTiempo, fraseConPalabra, sonidosMarcados } from "../resultados.js";
+import { agruparEventos, armarEventos, armarImportante, formatoTiempo, fraseConPalabra, sonidosMarcados, TIPO_CLINICO } from "../resultados.js";
 import { capturarRostros } from "../rostros.js";
 import Forma from "./Forma.jsx";
 import Informe from "./Informe.jsx";
@@ -30,6 +30,12 @@ export default function VistaFinal({ hallazgos, archivo, archivos = [], duracion
   const [listo, setListo] = useState(false);            // el video ya cargó (se pueden sacar las fotos)
   const [grande, setGrande] = useState(false);          // video a todo lo ancho, con las tarjetas debajo
   const [vel, setVel] = useState(1);
+  const [marca, setMarca] = useState(null);            // palabra mal dicha que suena AHORA en el video: se muestra cómo debió ser
+  const alAvanzar = (ev) => {
+    const t = ev.currentTarget.currentTime;
+    const m = eventos.find((e) => e.t !== null && t >= e.t - 0.1 && t <= (e.tFin ?? e.t) + 0.5) || null;
+    setMarca((a) => (a === m || (a && m && a.t === m.t && a.palabra === m.palabra) ? a : m));
+  };
   const esVideo = !!archivo && (archivo.type || "").startsWith("video");
   const conTiempos = grupos.some((e) => e.t !== null);
 
@@ -74,9 +80,17 @@ export default function VistaFinal({ hallazgos, archivo, archivos = [], duracion
   }, [hallazgos]);
   const reproductor = url ? (
     <div className="db-media">
-      {esVideo
-        ? <video ref={medio} src={url} controls playsInline preload="auto" onError={() => setFalloVideo(true)} onLoadedMetadata={(ev) => setDur(ev.currentTarget.duration || duracion || 0)} onLoadedData={() => setListo(true)} />
-        : <audio ref={medio} src={url} controls onLoadedMetadata={(ev) => setDur(ev.currentTarget.duration || duracion || 0)} />}
+      <div className="db-video-caja">
+        {esVideo
+          ? <video ref={medio} src={url} controls playsInline preload="auto" onTimeUpdate={alAvanzar} onSeeked={alAvanzar} onError={() => setFalloVideo(true)} onLoadedMetadata={(ev) => setDur(ev.currentTarget.duration || duracion || 0)} onLoadedData={() => setListo(true)} />
+          : <audio ref={medio} src={url} controls onTimeUpdate={alAvanzar} onSeeked={alAvanzar} onLoadedMetadata={(ev) => setDur(ev.currentTarget.duration || duracion || 0)} />}
+        {marca && (
+          <div className={`db-letrero ${esVideo ? "" : "est"}`}>
+            <b>{marca.dicha ? <><s>{marca.dicha}</s> → debió ser <em>{marca.palabra}</em></> : <>«{marca.palabra}»: <em>{marca.texto}</em></>}</b>
+            <small>{TIPO_CLINICO[marca.tipo] || "Falla"}{marca.dicha ? ` · ${marca.texto}` : ""}{marca.esperado_ipa ? ` · debía sonar /${marca.esperado_ipa.replace(/ /g, "")}/` : ""}</small>
+          </div>
+        )}
+      </div>
       {falloVideo && <p className="db-vacio">Este navegador no puede mostrar el video; el análisis sí se hizo con su audio.</p>}
       <div className="vf-ctrl"><span>Velocidad</span>{[0.5, 0.75, 1].map((x) => <button key={x} className={vel === x ? "on" : ""} onClick={() => cambiarVel(x)}>{x === 1 ? "1×" : `${x}×`}</button>)}</div>
     </div>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { pistaCara } from "../fonemas.js";
-import { armarEventos, armarImportante, SONIDOS, TIPO_CLINICO } from "../resultados.js";
+import { armarEventos, armarFrasesArchivo, armarImportante, formatoTiempo, SONIDOS, TIPO_CLINICO } from "../resultados.js";
+import { callar, hablar } from "../voz.js";
 import { decodificar } from "../audioGrafica.js";
 import GraficaSonido from "./GraficaSonido.jsx";
 
@@ -87,6 +88,7 @@ export default function Resumen({ respuestas, hallazgos, nombre, palabras, archi
   const ondaDe = (f) => ondas[f.hs[0]?._archivo] || (grabaciones.length === 1 ? ondas[grabaciones[0].name] : null);
   const filas = useMemo(() => respuestas.map((r) => analizarPalabra(r, hallazgos)), [respuestas, hallazgos]);
   const eventos = useMemo(() => armarEventos(hallazgos), [hallazgos]);
+  const frasesArch = useMemo(() => (charla.length ? [] : armarFrasesArchivo(hallazgos)), [hallazgos, charla]);
   const imp = useMemo(() => armarImportante(hallazgos, eventos), [hallazgos, eventos]);
   const ahora = useMemo(() => new Date(), []);
   const fecha = ahora.toLocaleDateString("es-PE", { day: "2-digit", month: "long", year: "numeric" }) + " · " + ahora.toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" });
@@ -203,6 +205,12 @@ export default function Resumen({ respuestas, hallazgos, nombre, palabras, archi
           )}
           {tab === "palabras" && (
             <>
+              {charla.some((x) => x.perfil) && (
+                <div className="db-charla db-perfil">
+                  <h4>👧 Lo que contó de sí{nombre ? ` (${nombre})` : ""}</h4>
+                  {charla.filter((x) => x.perfil).map((fr, i) => <p key={i}><small>{String(fr.pregunta || "").replace(/^¡[^!]*!\s*/, "")}</small><br />«{fr.texto}»</p>)}
+                </div>
+              )}
               {charla.length > 0 && (
                 <div className="db-charla">
                   <h4>🗨️ La charla, frase por frase</h4>
@@ -212,6 +220,28 @@ export default function Resumen({ respuestas, hallazgos, nombre, palabras, archi
                       <small>❓ {String(fr.pregunta || "").replace(/^(¡[^!]*!|No te preocupes, sigamos charlando\.)\s*/, "")}</small>
                       <p>👧 {fr.palabras?.length ? fr.palabras.map((x, k) => <span key={k} className={`pal ${x.estado}`} title={x.quiso ? `Dijo «${x.dicha}» y quería decir «${x.quiso}»` : x.estado === "nombre" ? "Nombre de una persona: no se evalúa" : ""}>{x.w}</span>) : fr.texto}</p>
                       {(fr.palabras || []).filter((x) => x.quiso).map((x, k) => <em key={k}>«{x.dicha}» → quería decir «{x.quiso}»</em>)}
+                    </div>
+                  ))}
+                </div>
+              )}
+              {frasesArch.length > 0 && (
+                <div className="db-charla">
+                  <h4>🗣️ Lo que dijo, frase por frase</h4>
+                  <p className="db-charla-ley"><span className="bien">bien dicha</span> <span className="mal">mal dicha</span> <span className="revisar">a revisar</span> <span className="sin_medir">no evaluada</span></p>
+                  {frasesArch.map((fr, i) => (
+                    <div key={i} className="db-frase">
+                      <p>{fr.palabras.map((x, k) => <span key={k} className={`pal ${x.estado}`}>{x.w}</span>)}</p>
+                      {fr.palabras.filter((x) => x.estado === "mal").map((x, k) => (
+                        <div key={k} className="db-falla">
+                          <b>{x.quiso ? <>«{x.dicha}» <i>→</i> debió ser «{x.quiso}»</> : <>«{x.w}» salió mal</>}</b>
+                          <span className="db-tipo">{TIPO_CLINICO[x.tipo] || "Falla"}{x.posicion ? ` · ${x.posicion === "inicial" ? "al inicio" : x.posicion === "final" ? "al final" : "en medio"} de la palabra` : ""}</span>
+                          <p>{x.texto ? x.texto.charAt(0).toUpperCase() + x.texto.slice(1) : ""}{x.esperado_ipa ? ` · debía sonar /${x.esperado_ipa.replace(/ /g, "")}/` : ""}</p>
+                          <div className="db-falla-bt">
+                            <button onClick={() => { callar(); hablar(x.quiso || x.w, { forzar: true }); }}>🔊 Así se dice «{x.quiso || x.w}»</button>
+                            {onIr && x.t != null && <button className="db-ver" onClick={() => onIr(x.t)}>▶ Ver en el video · {formatoTiempo(x.t)}</button>}
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   ))}
                 </div>
