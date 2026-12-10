@@ -107,6 +107,7 @@ function Respuesta({ medio }) {
 
 export default function Resumen({ respuestas, hallazgos, nombre, palabras, archivo, archivos = [], onIr, onPracticar, frases: charla = [] }) {
   const grabaciones = archivos.length ? archivos : archivo ? [archivo] : [];
+  const verTxt = grabaciones.length && !grabaciones.some((g) => String(g.type || "").startsWith("video")) ? "Oír en la grabación" : "Ver en el video";       // un audio no tiene video
   const [ondas, setOndas] = useState({});                 // audio de cada archivo, ya decodificado, para dibujar el sonido de cada palabra
   useEffect(() => {
     let vivo = true; setOndas({});
@@ -278,7 +279,7 @@ export default function Resumen({ respuestas, hallazgos, nombre, palabras, archi
                           <p>{x.texto ? x.texto.charAt(0).toUpperCase() + x.texto.slice(1) : ""}{x.esperado_ipa ? ` · debía sonar /${x.esperado_ipa.replace(/ /g, "")}/` : ""}</p>
                           <div className="db-falla-bt">
                             <button onClick={() => { callar(); hablar(x.quiso || x.w, { forzar: true }); }}>🔊 Así se dice «{x.quiso || x.w}»</button>
-                            {onIr && x.t != null && <button className="db-ver" onClick={() => onIr(x.t)}>▶ Ver en el video · {formatoTiempo(x.t)}</button>}
+                            {onIr && x.t != null && <button className="db-ver" onClick={() => onIr(x.t)}>▶ {verTxt} · {formatoTiempo(x.t)}</button>}
                           </div>
                         </div>
                       ))}
@@ -340,7 +341,7 @@ export default function Resumen({ respuestas, hallazgos, nombre, palabras, archi
                       {abiertas[`e${i}`] && <GraficaSonido onda={ondaDe(f)} h={f.hs.find((x) => x.diag) || f.hs[0]} palabra={f.palabra} />}
                     </>
                   )}
-                  {onIr && f.t0 !== null && <button className="db-ver" onClick={() => verEnVideo(f.t0)}>▶ Ver en el video</button>}
+                  {onIr && f.t0 !== null && <button className="db-ver" onClick={() => verEnVideo(f.t0)}>▶ {verTxt}</button>}
                 </div>
               ))}
             </div>

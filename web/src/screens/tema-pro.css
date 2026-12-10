@@ -543,3 +543,41 @@ audio.db-resp { height: 36px; }
 .db-senales .aviso { background: rgba(245, 158, 11, .22); color: #fde68a; }
 .db-senales .otro { background: rgba(99, 102, 241, .22); color: #c7d2fe; }
 .db-senales-res { margin: 10px 2px; }
+
+/* ===== Pantalla del niño: TODO cabe en una sola pantalla, sin bajar (las medidas siguen la altura de la ventana) ===== */
+.conv-pantalla:has(.nino) .conv-cabecera { padding: .6vh 24px !important; }
+.conv-pantalla:has(.nino) .conv-cabecera span { display: none; }
+.conv-pantalla:has(.nino) .conv-logo { width: 4vh; height: 4vh; }
+.conv-pantalla:has(.nino) .conv-recorrido { padding: .6vh 16px 0 !important; }
+.conv-pantalla:has(.nino) .conv-recorrido li { padding: .5vh 10px !important; font-size: min(1.8vh, 13px); }
+.conv-pantalla:has(.nino) main { padding: .8vh 14px .8vh !important; }
+.conv-pantalla .nino { padding: 1vh 18px !important; gap: 1.1vh !important; justify-content: space-between; }
+.conv-pantalla .nino .nino-mision { font-size: 2.3vh !important; }
+.conv-pantalla .nino .nino-camino i { width: 5vh !important; height: 5vh !important; font-size: 2.6vh !important; border-width: 2px !important; }
+.conv-pantalla .nino .nino-cuenta { font-size: 1.9vh; }
+.conv-pantalla .nino .nino-fono { width: 14vh !important; height: 14vh !important; font-size: 9vh !important; border-width: 4px !important; }
+.conv-pantalla .nino .nino-burbuja { padding: 1.2vh 20px !important; }
+.conv-pantalla .nino .nino-pregunta { font-size: clamp(18px, 3.3vh, 28px) !important; line-height: 1.25; }
+.conv-pantalla .nino .nino-mic { width: 21vh !important; height: 21vh !important; border-width: 6px !important; }
+.conv-pantalla .nino .nino-mic span { font-size: 8vh !important; }
+.conv-pantalla .nino .nino-mic b { font-size: clamp(13px, 2.4vh, 24px) !important; }
+.conv-pantalla .nino .nino-turno { gap: .9vh !important; }
+.conv-pantalla .nino .nino-btn { padding: 1.1vh 22px !important; font-size: clamp(14px, 2.3vh, 20px) !important; }
+.conv-pantalla .nino .nino-btn.pausa, .conv-pantalla .nino .nino-btn.fin { font-size: clamp(13px, 2vh, 17px) !important; }
+.conv-pantalla .nino .nino-imagen { font-size: 11vh !important; padding: .6vh 28px !important; }
+.conv-pantalla .nino .nino-msj { min-height: 0 !important; font-size: 2vh; }
+.conv-pantalla .nino .nino-aux, .conv-pantalla .nino .nino-ctrl { gap: 12px !important; flex-wrap: nowrap; justify-content: center; }
+.conv-pantalla .nino .nino-chat { max-height: 9vh; overflow: hidden; }
+
+.conv-pantalla .nino .nino-btn.micsw.activo { background: #16a34a !important; }
+.conv-pantalla .nino .nino-btn.micsw.apagado { background: #64748b !important; }
+.conv-pantalla .nino .nino-mic:disabled b { color: #fff !important; }
+
+/* Con el dibujo de la adivinanza en pantalla, todo se achica un poco para que siga cabiendo sin bajar */
+.conv-pantalla .nino:has(.nino-imagen) .nino-imagen { font-size: 11.5vh !important; padding: .3vh 30px !important; border-radius: 22px !important; }
+.conv-pantalla .nino:has(.nino-imagen) .nino-fono { width: 11vh !important; height: 11vh !important; font-size: 7vh !important; }
+.conv-pantalla .nino:has(.nino-imagen) .nino-mic { width: 17vh !important; height: 17vh !important; }
+.conv-pantalla .nino:has(.nino-imagen) .nino-mic span { font-size: 6vh !important; }
+.conv-pantalla .nino:has(.nino-imagen) .nino-pregunta { font-size: clamp(17px, 3vh, 26px) !important; }
+.conv-pantalla .nino:has(.nino-imagen) .nino-camino i { width: 4.2vh !important; height: 4.2vh !important; font-size: 2.2vh !important; }
+.conv-pantalla .nino .nino-imagen { min-height: 0 !important; line-height: 1.05 !important; border-width: 4px !important; box-shadow: 0 5px 0 rgba(0, 0, 0, .18), 0 0 30px rgba(255, 224, 102, .5) !important; }

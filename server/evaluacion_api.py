@@ -39,6 +39,32 @@ FUSION_PROB_CLASIF = 0.8
 FUSION_GOP_OK = -2.5
 
 
+def _subir_volumen(onda, ruta, objetivo=0.7, max_ganancia=60.0):
+    """Sube el volumen de una respuesta hablada (pico a `objetivo`) sin pasar de `max_ganancia` veces, y la guarda en `ruta` como wav de 16 kHz.
+    Devuelve la onda ya amplificada. Si la señal es casi silencio no la toca."""
+    import numpy as np
+    import wave as _wave
+    x = np.asarray(onda.numpy() if hasattr(onda, "numpy") else onda, dtype=np.float32).reshape(-1)
+    pico = float(np.max(np.abs(x))) if x.size else 0.0
+    if pico < 5e-4:
+        return onda
+    g = min(objetivo / pico, max_ganancia)
+    if g <= 1.05:
+        return onda
+    y = np.clip(x * g, -1.0, 1.0)
+    try:
+        with _wave.open(ruta, "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)
+            w.writeframes((y * 32767).astype("<i2").tobytes())
+    except Exception:
+        return onda
+    try:
+        import torch
+        return torch.from_numpy(y) if hasattr(onda, "numpy") else y
+    except Exception:
+        return y
+
+
 def _pin_ok(pin):
     return bool(pin) and secrets.compare_digest(str(pin), PIN)
 
@@ -191,8 +217,13 @@ def registrar(app, deps):
             ruta_tmp = t.name
         try:
             onda = deps["cargar_audio"](ruta_tmp)
+            # El niño NO tiene que hablar fuerte: cada micrófono entrega un volumen distinto (el de una laptop llega muy bajito). Se sube el volumen de la respuesta antes de
+            # medirla y de reconocerla, y el archivo que leen los demás modelos se reemplaza por esa versión.
+            nivel_original = ev.control_calidad(onda.numpy() if hasattr(onda, "numpy") else onda, 16000, None)["nivel"]
+            onda = _subir_volumen(onda, ruta_tmp)
             voz_s = deps["segundos_de_voz"](onda)
-            calidad = ev.control_calidad(onda.numpy() if hasattr(onda, "numpy") else onda, 16000, voz_s)
+            calidad = ev.control_calidad(onda.numpy() if hasattr(onda, "numpy") else onda, 16000, voz_s, snr_min=4.0)
+            calidad["nivel"] = nivel_original
             transcribir = deps.get("transcribir_conv") or deps.get("transcribir_es")
             conf_pal = {}
             if calidad["ok"] and deps.get("transcribir_conf"):
@@ -444,7 +475,7 @@ def registrar(app, deps):
             senales = {"voz_baja": False, "repeticiones": [], "otra_cosa": False}
             try:
                 if calidad["ok"] and texto and pregunta_id != "c0":
-                    senales["voz_baja"] = bool((calidad.get("nivel") or 1.0) < 0.05)
+                    senales["voz_baja"] = bool((calidad.get("nivel") or 1.0) < 0.004)      # solo si casi no se oye ni subiendo el volumen
                     reps = cv.detectar_repeticiones(texto)
                     ya_r = {r_["palabra"] for r_ in reps}
                     for h_ in hallazgos:

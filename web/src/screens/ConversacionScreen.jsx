@@ -15,7 +15,7 @@ import "./Conversacion.css";
 // Conversación guiada (no es un juego): la herramienta le hace preguntas al niño, él responde con sus palabras, la cámara mira su boca
 // y al final hay un informe para el adulto/profesional con los POSIBLES problemas observados. No es un diagnóstico.
 const MAX_RESPUESTA_MS = 25000;
-const UMBRAL_VOZ = 0.02;          // volumen (0 a 1) desde el que se considera que el niño está hablando
+const UMBRAL_VOZ = 0.008;          // volumen (0 a 1) desde el que se considera que el niño está hablando
 const SILENCIO_MS = 2800;         // el micrófono se cierra solo después de este silencio. Un niño se detiene a pensar en medio de la frase: hay que esperarlo
 const HABLA_MIN_MS = 800;         // no se corta antes de haber oído al menos esto de voz
 const ESPERA_VOZ_MS = 10000;      // si en este tiempo no habla (no hay voz), Foni dice algo; mientras tanto espera callada
@@ -28,7 +28,10 @@ const AVENTURAS = {
 };
 // Micrófono: sube solo el volumen si el niño habla bajito, quita ruido y el eco de la voz de Foni.
 const AUDIO_MIC = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-const TOTAL_PREGUNTAS = 15;     // la charla: saludo, conocerlo (2) y las 12 adivinanzas
+const TOTAL_PREGUNTAS = 15;
+// Sonidos en los que se detectó un error en la respuesta (para que la charla pase a otros sonidos y no insista en el mismo).
+const erroresDe = (r) => [...new Set((r?.hallazgos || []).filter((h) => /^posible_(sustitucion|omision|distorsion|adicion|inversion)/.test(h.estado || "") && h.fonema).map((h) => h.fonema))];
+     // la charla: saludo, conocerlo (2) y las 12 adivinanzas
 
 export default function ConversacionScreen() {
   const [fase, setFase] = useState("cargando");   // cargando | inicio | conversando | fin | error
@@ -95,6 +98,10 @@ export default function ConversacionScreen() {
   const huboVozRef = useRef(false);        // en esta respuesta el micrófono sí oyó voz
   const pausadoRef = useRef(false);        // la charla quedó en pausa (silencio largo): no se reanuda sola
   const interrumpeRef = useRef(null);     // vigila la voz del niño mientras Foni habla
+  const [micOn, setMicOn] = useState(true);           // como el modo de voz de ChatGPT: el micrófono está siempre activo hasta que el niño (o el adulto) lo apaga
+  const micOnRef = useRef(true);
+  const reintentoVozRef = useRef({});          // preguntas en las que Foni ya pidió repetir porque no oyó bien
+  const [esperaToque, setEsperaToque] = useState(false);   // solo cuando la charla quedó en pausa (silencio largo) se pide tocar el micrófono
   const continuoRef = useRef(false);     // charla en tiempo real: el niño toca el micrófono UNA vez y después Foni pregunta y escucha sola hasta el final
   const videoRecRef = useRef(null);
   const videoChunksRef = useRef([]);
@@ -196,7 +203,7 @@ export default function ConversacionScreen() {
 
   async function empezar(esc) {
     setError("");
-    setEscenario(esc); escenarioRef.current = esc; setChat([]);
+    setEscenario(esc); escenarioRef.current = esc; setChat([]); reintentoVozRef.current = {};
     try {
       await guardarConsentimiento(clave, "Sin casilla de autorización (registro automático de la sesión)", true, null);
       const s2 = (await nuevaSesion(clave, null)).sesion_id;
@@ -238,7 +245,27 @@ export default function ConversacionScreen() {
     const fin = () => { setHablando(false); cortarInterrupcion(); if (despues && !hecho) { hecho = true; despues(); } };
     // Charla en tiempo real: si el niño empieza a hablar mientras Foni habla, Foni se calla y lo escucha enseguida.
     hablar(texto, { forzar: true, alTerminar: fin, alFallar: fin });
-    setTimeout(fin, Math.min(12000, 1500 + texto.length * 75));      // por si el navegador no avisa que terminó
+    if (micOnRef.current && continuoRef.current && streamRef.current && !grabandoRef.current) {
+      vigilarInterrupcion(() => { callar(); setHablando(false); if (micOnRef.current && !grabandoRef.current && !procesandoRef.current) responder(); });
+    }
+    setTimeout(fin, Math.min(30000, 4000 + texto.length * 140));     // solo por si el navegador no avisa que terminó: nunca debe cortar a Foni a media frase
+  }
+
+  function escucharLuego(ms = 200) {
+    return () => setTimeout(() => { if (continuoRef.current && !grabandoRef.current && !procesandoRef.current) responder(); }, ms);
+  }
+
+  // Interruptor del micrófono: encendido, Foni escucha siempre (incluso mientras habla); apagado, no escucha hasta que se vuelva a encender.
+  function alternarMic() {
+    if (micOnRef.current) {
+      micOnRef.current = false; setMicOn(false);
+      continuoRef.current = false; cortarInterrupcion();
+      if (grabandoRef.current) listo();
+    } else {
+      micOnRef.current = true; setMicOn(true);
+      continuoRef.current = true; pausadoRef.current = false; silenciosRef.current = 0; setEsperaToque(false);
+      if (!grabandoRef.current && !procesandoRef.current) { callar(); cortarInterrupcion(); setHablando(false); responder(); }
+    }
   }
 
   function cortarInterrupcion() {
@@ -259,7 +286,7 @@ export default function ConversacionScreen() {
         let suma = 0;
         for (const v of buf) { const x = (v - 128) / 128; suma += x * x; }
         const rms = Math.sqrt(suma / buf.length);
-        seguidos = rms > UMBRAL_VOZ * 2.5 ? seguidos + 1 : 0;           // más exigente que para escuchar: la voz de Foni por los parlantes no debe cortarla
+        seguidos = rms > 0.05 ? seguidos + 1 : 0;           // más exigente que para escuchar: la voz de Foni por los parlantes no debe cortarla
         if (seguidos * 90 >= INTERRUMPE_MS) { cortarInterrupcion(); alHablar(); }
       }, 90);
       interrumpeRef.current = { id, ctx };
@@ -285,15 +312,16 @@ export default function ConversacionScreen() {
       // Antes de la primera imagen, Foni le explica al niño qué va a hacer.
       introHechaRef.current = true;
       const t = practicaRef.current
-        ? "¡Vamos a jugar otro ratito! Te voy a mostrar las palabras que más te costaron. Toca el micrófono verde y dime lo que ves. Cuando termines de hablar, yo te escucho solita. ¡Tú puedes!"
-        : "¡Muy bien! Ahora vamos a jugar un jueguito. Te voy a mostrar dibujos. Toca el micrófono verde y dime en voz alta qué es. Cuando termines de hablar, yo te escucho solita. ¡Tú puedes!";
+        ? "¡Vamos a jugar otro ratito! Te voy a mostrar las palabras que más te costaron. Dime lo que ves. Yo te escucho solita y cuando termines de hablar sigo con la siguiente. ¡Tú puedes!"
+        : "¡Muy bien! Ahora vamos a jugar un jueguito. Te voy a mostrar dibujos. Dime en voz alta qué es. Yo te escucho solita y cuando termines de hablar sigo con la siguiente. ¡Tú puedes!";
       setIntro(t);
+      continuoRef.current = micOnRef.current;
       decir(t);
       return;
     }
     // Charla en tiempo real: el permiso del micrófono ya se dio al empezar, así que no hace falta tocar nada: Foni habla y después escucha sola.
-    if (p.charla && !pausadoRef.current) continuoRef.current = true;
-    decir(p.pregunta, p.charla ? () => setTimeout(() => { if (continuoRef.current && !grabandoRef.current && !procesandoRef.current) responder(); }, 450) : null);
+    if (!pausadoRef.current) { continuoRef.current = micOnRef.current; setEsperaToque(false); }
+    decir(p.pregunta, escucharLuego());
   }
 
   async function cambiarAventura(id) {
@@ -323,6 +351,7 @@ export default function ConversacionScreen() {
       return;
     }
     streamRef.current = flujo; setHayVideo(conVideo);
+    reintentoVozRef.current = {};
     practicaRef.current = lista; setPractica(lista); introHechaRef.current = false; reintentoRef.current = {}; setIntro(null);
     borrarInforme();
     setHallazgos([]); setRespuestas([]); setHistorial([]); setInfoArchivo(null); setArchivo(null); setPregunta(null); setChat([]);
@@ -409,12 +438,12 @@ export default function ConversacionScreen() {
     silenciosRef.current += 1;
     setProcesando(false);
     if (silenciosRef.current >= 2) {
-      continuoRef.current = false; pausadoRef.current = true;
-      setMensaje("Lo dejamos para un ratito. Toca el micrófono cuando quieras seguir.");
-      decir("Está bien, lo dejamos para un ratito. Cuando quieras seguir, toca el micrófono verde.");
+      // Como un asistente de voz: no se corta ni se pone en pausa; sigue escuchando en silencio hasta que el niño hable (o apague el micrófono).
+      setMensaje("Te sigo escuchando…");
+      escucharLuego(300)();
     } else {
       setMensaje("");
-      decir("¿Sigues ahí? No te oí. Dímelo otra vez cuando quieras.", () => setTimeout(() => { if (continuoRef.current && !grabandoRef.current) responder(); }, 300));
+      decir("¿Sigues ahí? No te oí. Dímelo otra vez cuando quieras.", escucharLuego(300));
     }
   }
 
@@ -471,10 +500,16 @@ export default function ConversacionScreen() {
       // Se espera un momento (hasta 2,5 s, sin mostrar «Pensando») a lo que entendió Foni, para comentarlo como un médico que te escucha: «¡Ah, perro y gato!».
       // Si el análisis tarda más, Foni sigue sin esperarlo y el resultado se agrega cuando llegue.
       setHablando(true);
-      const r0 = await Promise.race([tarea, new Promise((ok) => setTimeout(() => ok(undefined), 4500))]);
+      let r0 = await Promise.race([tarea, new Promise((ok) => setTimeout(() => ok(undefined), 4500))]);
       setHablando(false);
-      if (r0 === null) { manejarSilencio(); return; }
-      const nuevoC = [...historialRef.current, { id: p.id, fonema: p.fonema, hallo_palabra: r0 ? r0.hallo_palabra : true, dijo_no: !!(r0 && r0.dijo_no), menciono: r0?.menciono || [], comentario: r0?.comentario || null, otra_cosa: !!r0?.senales?.otra_cosa, voz_baja: !!r0?.senales?.voz_baja }];
+      // Si Foni oyó bien, lo dice y sigue. Si NO oyó bien (se oyó voz pero no se entendió, o habló muy bajito) se lo dice y le pide repetir; es una sola vez por pregunta,
+      // después sigue igual para no cansar al niño.
+      const yaRepitio = reintentoVozRef.current[p.id];
+      if (r0 === null) {
+        if (!yaRepitio) { reintentoVozRef.current[p.id] = true; setMensaje(""); decir("No te escuché bien. ¿Me lo dices otra vez?", escucharLuego()); return; }
+        r0 = undefined;
+      }
+      const nuevoC = [...historialRef.current, { id: p.id, fonema: p.fonema, hallo_palabra: r0 ? r0.hallo_palabra : true, dijo_no: !!(r0 && r0.dijo_no), menciono: r0?.menciono || [], comentario: r0?.comentario || null, otra_cosa: !!r0?.senales?.otra_cosa, voz_baja: false, con_error: erroresDe(r0).length > 0, error_en: erroresDe(r0) }];    // el aviso de voz baja ya se dijo repitiendo la pregunta: no se vuelve a decir delante de la siguiente
       historialRef.current = nuevoC;
       setHistorial(nuevoC);
       setMensaje("");
@@ -490,12 +525,12 @@ export default function ConversacionScreen() {
         silenciosRef.current += 1;
         setProcesando(false);
         if (silenciosRef.current >= 2) {
-          continuoRef.current = false;
+          continuoRef.current = false; pausadoRef.current = true; setEsperaToque(true);
           setMensaje("Lo dejamos para un ratito. Toca el micrófono cuando quieras seguir.");
           decir("Está bien, lo dejamos para un ratito. Cuando quieras seguir, toca el micrófono verde.");
         } else {
           setMensaje("");
-          decir("¿Me escuchas? No te oí. Dímelo otra vez, ¡más fuertecito!", () => setTimeout(() => { if (continuoRef.current && !grabandoRef.current && !procesandoRef.current) responder(); }, 450));
+          decir("¿Me escuchas? No te oí. Dímelo otra vez, ¡más fuertecito!", escucharLuego());
         }
         return;
       }
@@ -508,7 +543,7 @@ export default function ConversacionScreen() {
         setProcesando(false);
         setVerPista(true);
         setMensaje("");
-        decir(`¡Casi! Te ayudo. ${p.pista || ""} Dime otra vez, ¿qué ves en la imagen?`);
+        decir(`¡Casi! Te ayudo. ${p.pista || ""} Dime otra vez, ¿qué ves en la imagen?`, escucharLuego());
         return;
       }
       if (p.id !== "c0" && r.transcripcion) videoListo.then((v) => setFrases((f) => [...f, { pregunta: p.pregunta, texto: r.transcripcion, palabras: r.frase_palabras || [], perfil: p.id === "c1" || p.id === "c2", medio: v || blob, senales: r.senales || null, reintento: !!p.reintento }]));
@@ -688,12 +723,12 @@ export default function ConversacionScreen() {
         <div className="nino-avance" aria-label="Avance">
           <span className="nino-mision">🚀 {pregunta?.tema_titulo || "Misión con Foni"}</span>
           <div className="nino-camino">
-            {Array.from({ length: practica ? practica.length : TOTAL_PREGUNTAS }).map((_, i) => {
+            {Array.from({ length: practica ? practica.length : (pregunta?.total || TOTAL_PREGUNTAS) }).map((_, i) => {
               const hechas = Math.max(0, historial.length - (practica ? 0 : 1));
               return <i key={i} className={i < hechas ? "hecha" : i === hechas ? "actual" : ""}>{i < hechas ? "⭐" : i === hechas ? "🚀" : ""}</i>;
             })}
           </div>
-          <span className="nino-cuenta">{Math.max(0, historial.length - (practica ? 0 : 1))} de {practica ? practica.length : TOTAL_PREGUNTAS} estrellas</span>
+          <span className="nino-cuenta">{Math.max(0, historial.length - (practica ? 0 : 1))} de {practica ? practica.length : (pregunta?.total || TOTAL_PREGUNTAS)} estrellas</span>
         </div>
         {procesando && (
           <div className="nino-fiesta" aria-hidden="true">
@@ -712,9 +747,9 @@ export default function ConversacionScreen() {
             <p className="nino-pregunta">{pregunta?.pregunta}</p>
           </div>
         </div>
-        {pregunta?.imagen && <div className="nino-imagen tocable" aria-label="Imagen" title="Toca el dibujo para escuchar otra vez" onClick={() => !grabando && !procesando && decir(pregunta.pregunta)}>{/^[A-ZÁÉÍÓÚÜÑ ]+$/.test(pregunta.imagen) ? <span className="nino-letras">{[...pregunta.imagen].map((c, i) => <b key={i} style={{ background: ["#f43f5e", "#f59e0b", "#22c55e", "#3b82f6", "#a855f7"][i % 5] }}>{c}</b>)}</span> : pregunta.imagen}</div>}
-        {pregunta?.imagen && pregunta?.objetivos?.[0]?.palabra && (practica || verPista) && <p className="nino-palabra">{practica ? "Di esta palabra" : "Es"}: <b>{pregunta.objetivos[0].palabra}</b></p>}
-        {pregunta?.imagen && pregunta?.objetivos?.[0]?.palabra && (() => {
+        {pregunta?.imagen && <div className="nino-imagen tocable" aria-label="Imagen" title="Toca el dibujo para escuchar otra vez" onClick={() => !grabando && !procesando && decir(pregunta.pregunta, escucharLuego())}>{/^[A-ZÁÉÍÓÚÜÑ ]+$/.test(pregunta.imagen) ? <span className="nino-letras">{[...pregunta.imagen].map((c, i) => <b key={i} style={{ background: ["#f43f5e", "#f59e0b", "#22c55e", "#3b82f6", "#a855f7"][i % 5] }}>{c}</b>)}</span> : pregunta.imagen}</div>}
+        {pregunta?.imagen && !pregunta?.charla && pregunta?.objetivos?.[0]?.palabra && (practica || verPista) && <p className="nino-palabra">{practica ? "Di esta palabra" : "Es"}: <b>{pregunta.objetivos[0].palabra}</b></p>}
+        {pregunta?.imagen && !pregunta?.charla && pregunta?.objetivos?.[0]?.palabra && (() => {
           const pal = pregunta.objetivos[0].palabra;
           const sil = silabas(pal);
           const clave = (SONIDOS[pregunta.fonema === "ɡ" ? "g" : pregunta.fonema] || {}).clave;
@@ -730,9 +765,9 @@ export default function ConversacionScreen() {
         {verPista && pregunta?.pista && <p className="nino-pista">💡 {pregunta.pista}</p>}
         <div className="nino-turno">
           {!grabando ? (
-            <button className="nino-mic" onClick={() => { silenciosRef.current = 0; pausadoRef.current = false; continuoRef.current = !!pregunta?.charla; callar(); cortarInterrupcion(); setHablando(false); responder(); }} disabled={procesando || !pregunta} aria-label="Hablar">
+            <button className="nino-mic" onClick={() => { if (!micOnRef.current) { alternarMic(); return; } silenciosRef.current = 0; pausadoRef.current = false; continuoRef.current = true; setEsperaToque(false); callar(); cortarInterrupcion(); setHablando(false); responder(); }} disabled={procesando || !pregunta} aria-label="Hablar">
               <span>🎤</span>
-              <b>{procesando ? "Pensando…" : hablando ? "Escucha a Foni…" : "¡Te toca a ti!"}</b>
+              <b>{procesando ? "Pensando…" : !micOn ? "Micrófono apagado" : "Te escucho…"}</b>
             </button>
           ) : (
             <button className="nino-mic grabando" onClick={listo} aria-label="Terminé" style={{ "--nivel": nivel }}>
@@ -741,19 +776,20 @@ export default function ConversacionScreen() {
             </button>
           )}
           <div className="nino-aux">
-            <button className="nino-btn oir" onClick={() => decir(pregunta.pregunta)} disabled={grabando || procesando || !pregunta}>🔊 Escuchar otra vez</button>
+            <button className="nino-btn oir" onClick={() => decir(pregunta.pregunta, escucharLuego())} disabled={grabando || procesando || !pregunta}>🔊 Escuchar otra vez</button>
             {pregunta?.pista && <button className="nino-btn pista" onClick={() => { setVerPista(true); decir(pregunta.pista); }} disabled={grabando || procesando}>💡 Una pista</button>}
             <button className="nino-btn nose" onClick={saltar} disabled={grabando || procesando || !pregunta}>🤷 No sé</button>
           </div>
           <p className="nino-msj">{procesando ? "¡Gracias! Foni te está escuchando…" : mensaje}</p>
         </div>
         <div className="nino-ctrl">
+          <button className={`nino-btn micsw ${micOn ? "activo" : "apagado"}`} onClick={alternarMic} aria-pressed={micOn}>{micOn ? "🎙️ Micrófono activo" : "🔇 Micrófono apagado"}</button>
           <button className="nino-btn pausa" onClick={() => { callar(); setPausa(true); }} disabled={grabando || procesando}>⏸ Pausa</button>
           <button className="nino-btn fin" onClick={terminar} disabled={grabando || procesando}>🏁 Terminar</button>
         </div>
         {intro && (
           <div className="nino-capa"><div className="nino-modal"><h3>🎮 ¡Vamos a jugar!</h3><p>{intro}</p>
-            <button className="conv-boton" onClick={() => { callar(); setIntro(null); if (pregunta) decir(pregunta.pregunta); }}>▶ ¡Empezar!</button></div></div>
+            <button className="conv-boton" onClick={() => { callar(); setIntro(null); continuoRef.current = micOnRef.current; if (pregunta) decir(pregunta.pregunta, escucharLuego()); }}>▶ ¡Empezar!</button></div></div>
         )}
         {pausa && (
           <div className="nino-capa"><div className="nino-modal"><h3>Pausa ⏸</h3><p>Foni espera. Cuando quieras seguimos.</p>

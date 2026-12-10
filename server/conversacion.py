@@ -46,27 +46,27 @@ _BANCO = [
 
 # Calentamiento: solo el saludo (el nombre). Después van 5 preguntas, cada una pide VARIAS palabras para tener más muestras de cada sonido.
 CALENTAMIENTO = [
-    ("c0", None, "¡Hola! Yo soy Foni, tu amigo. ¿Y tú cómo te llamas?", []),
-    ("c1", None, "¡Qué bonito nombre! ¿Cuántos años tienes? ¿En qué curso estás?", []),
-    ("c2", None, "¿Con quién vives? ¿Tienes hermanitos o alguna mascota?", []),
+    ("c0", None, "¡Hola! Yo soy Foni, tu amigo. ¿Y tú cómo te llamas?", [], "👋"),
+    ("c1", None, "¡Qué bonito nombre! ¿Cuántos años tienes? ¿En qué curso estás?", [], "🎂"),
+    ("c2", None, "¿Con quién vives? ¿Tienes hermanitos o alguna mascota?", [], "👨‍👩‍👧"),
 ]
 
 # FASE 2 de la charla: palabras con mucha carga fonética, en forma de adivinanza («completa la frase»). Cada una se pide una sola vez y en este orden; con ellas se ven
 # sustituciones, omisiones, adiciones e inversiones (perro, cuchara, sol, tren, plato, rana, globo, mariposa, plátano, chocolate, ladrillos, profesora).
 # (id, sonido principal, lo que dice Foni, palabras que se esperan)
 FASE2 = [
-    ("q4", "r", "¡Vamos a jugar a las adivinanzas! Yo te digo una pista y tú adivinas. El animal que ladra y mueve la cola es el...", ["perro"]),
-    ("q5", "ɾ", "¡Otra adivinanza! Para comer la sopa usamos una...", ["cuchara"]),
-    ("q6", "s", "¡Mira hacia arriba! Lo que brilla en el cielo de día es el...", ["sol"]),
-    ("q7", "ɾ", "¡Chu, chu! El vehículo que viaja por las vías es el...", ["tren"]),
-    ("q8", "p", "Vamos a la cocina. Para servir la comida usamos un...", ["plato"]),
-    ("q9", "r", "¡Croac, croac! El animal verde que salta y croa es la...", ["rana"]),
-    ("q10", "l", "¡Qué fiesta! Lo que usamos para inflar en los cumpleaños es un...", ["globo"]),
-    ("q11", "p", "Esta es muy linda. El insecto de alas de colores que antes fue gusano es la...", ["mariposa"]),
-    ("q12", "p", "Esta es para los que tienen hambre. La fruta amarilla y dulce que comen los monos es el...", ["plátano", "platano"]),
-    ("q13", "l", "¡Mmm, qué rico! El dulce marrón hecho de cacao es el...", ["chocolate"]),
-    ("q14", "l", "¡Vamos a construir una casa! Para construir paredes se usan los...", ["ladrillos", "ladrillo"]),
-    ("q15", "ɾ", "¡Última adivinanza! La persona que enseña en el salón de clases es la...", ["profesora", "maestra"]),
+    ("q4", "r", "¡Vamos a jugar a las adivinanzas! Yo te digo una pista y tú adivinas. El animal que ladra y mueve la cola es el...", ["perro"], "🐶"),
+    ("q5", "ɾ", "¡Otra adivinanza! Para comer la sopa usamos una...", ["cuchara"], "🥄"),
+    ("q6", "s", "¡Mira hacia arriba! Lo que brilla en el cielo de día es el...", ["sol"], "☀️"),
+    ("q7", "ɾ", "El vehículo largo que anda sobre rieles es el...", ["tren"], "🚆"),
+    ("q8", "p", "Vamos a la cocina. Para servir la comida usamos un...", ["plato"], "🍽️"),
+    ("q9", "r", "¡Croac, croac! El animal verde que salta y croa es la...", ["rana"], "🐸"),
+    ("q10", "l", "¡Qué fiesta! Lo que usamos para inflar en los cumpleaños es un...", ["globo"], "🎈"),
+    ("q11", "p", "Esta es muy linda. El insecto de alas de colores que antes fue gusano es la...", ["mariposa"], "🦋"),
+    ("q12", "p", "Esta es para los que tienen hambre. La fruta amarilla y dulce que comen los monos es el...", ["plátano", "platano"], "🍌"),
+    ("q13", "l", "¡Qué delicia! El dulce marrón hecho de cacao es el...", ["chocolate"], "🍫"),
+    ("q14", "l", "¡Vamos a construir una casa! Para construir paredes se usan los...", ["ladrillos", "ladrillo"], "🧱"),
+    ("q15", "ɾ", "¡Última adivinanza! La persona que enseña en el salón de clases es la...", ["profesora", "maestra"], "👩‍🏫"),
 ]
 
 # Orden de observación: primero los sonidos clave del proyecto.
@@ -293,22 +293,49 @@ def clasificar_frase(texto, hallazgos, contexto=()):
     return out
 
 
+def _sonidos_con_error(historial):
+    """Sonidos en los que el niño ya mostró un error (sustitución, omisión, distorsión...). Cada turno puede traer `con_error` (se detectó un error en la palabra pedida)
+    y `error_en` (los sonidos que fallaron). Con eso el test deja de insistir en ese sonido y pasa a otros, para encontrar otros problemas."""
+    flag = set()
+    pregunta_de = {q[0]: q[1] for q in FASE2}
+    for t in historial:
+        base = str(t.get("id") or "").rstrip("b")
+        if t.get("con_error") and pregunta_de.get(base):
+            flag.add(pregunta_de[base])
+        flag.update(x for x in (t.get("error_en") or []) if x in CLAVE)
+    return flag
+
+
+def _total_previsto(historial, hechos, flag):
+    """Cuántas preguntas tendrá la charla contando las ya hechas y las que faltan (las de un sonido con error se saltan)."""
+    n = len(CALENTAMIENTO)
+    for q in FASE2:
+        if q[0] in hechos or q[1] not in flag:
+            n += 1
+    return n
+
+
 def _charla(historial):
     """Charla abierta. Primero el saludo y conocer al niño (nombre, edad y curso, familia y mascota). Después la FASE 2: las 12 adivinanzas de FASE2, una vez cada una y en orden.
-    Sin imágenes: todo hablado."""
+    Es ADAPTATIVA: cuando el niño ya mostró un error en un sonido (por ejemplo, dice «pedo» por «perro»), se saltan las demás palabras de ese mismo sonido y se sigue con
+    las de otros sonidos, para ver si tiene otros problemas. Sin imágenes: todo hablado."""
     hechos = {t.get("id") for t in historial}
+    flag = _sonidos_con_error(historial)
+    total = _total_previsto(historial, hechos, flag)
     for c in CALENTAMIENTO:
         if c[0] not in hechos:
-            return {**_como_dict(c), "charla": True}
+            return {**_como_dict(c), "charla": True, "total": total}
     for q in FASE2:
         if q[0] not in hechos:
-            return {**_como_dict(q), "charla": True, "tema": _TEMA_DE.get(q[0])}
+            if q[1] in flag:
+                continue                      # ese sonido ya mostró un error: se pasa a otro
+            return {**_como_dict(q), "charla": True, "tema": _TEMA_DE.get(q[0]), "total": total, "sonidos_con_error": sorted(flag)}
         # Si hablaba de otra cosa, Foni la repite UNA vez, con cariño y una pista (sin decir que se equivocó).
         t = next((x for x in historial if x.get("id") == q[0]), None)
         if t and t.get("otra_cosa") and f"{q[0]}b" not in hechos:
             base = re.sub(r"^(¡[^!]*!\s*)+", "", q[2])
             pista = f"Te doy una pista: empieza con «{q[3][0][:2]}»."
-            return {**_como_dict((f"{q[0]}b", q[1], f"¡Qué interesante! Ahora intentemos otra vez. {base} {pista}", q[3])), "charla": True, "tema": _TEMA_DE.get(q[0]), "reintento": True}
+            return {**_como_dict((f"{q[0]}b", q[1], f"¡Qué interesante! Ahora intentemos otra vez. {base} {pista}", q[3], q[4])), "charla": True, "tema": _TEMA_DE.get(q[0]), "reintento": True, "total": total}
     return {"fin": True}
 
 

@@ -69,7 +69,7 @@ MENSAJE_CALIDAD = {
 }
 
 
-def control_calidad(onda, sr=16000, voz_s=None):
+def control_calidad(onda, sr=16000, voz_s=None, snr_min=10.0):
     """`onda`: señal mono float [-1, 1]. Devuelve {ok, motivo, duracion_s, pico, snr_db, recorte, voz_s}."""
     x = np.asarray(onda, dtype=np.float32).reshape(-1)
     dur = len(x) / float(sr) if sr else 0.0
@@ -96,7 +96,7 @@ def control_calidad(onda, sr=16000, voz_s=None):
         motivo = "saturado"
     elif voz_s is not None and voz_s < 0.15:
         motivo = "sin_voz"
-    elif snr is not None and snr < 10:
+    elif snr is not None and snr < snr_min:
         motivo = "ruido"
     return {"ok": motivo is None, "motivo": motivo, "duracion_s": round(dur, 2), "pico": round(pico, 3), "nivel": round(p90, 4),
             "snr_db": None if snr is None else round(snr, 1), "recorte": round(recorte, 4), "voz_s": None if voz_s is None else round(voz_s, 2)}

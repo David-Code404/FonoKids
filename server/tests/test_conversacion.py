@@ -115,14 +115,14 @@ if __name__ == "__main__":
 
 
 class TestCharlaAbierta(unittest.TestCase):
-    def test_la_charla_no_usa_imagenes_y_cubre_los_sonidos_clave(self):
+    def test_la_charla_muestra_un_dibujo_en_cada_pregunta_y_cubre_los_sonidos_clave(self):
         import conversacion as cv
         h, vistas = [], []
         for _ in range(30):
             p = cv.siguiente_pregunta(h, None, "Ana")
             if p.get("fin"):
                 break
-            self.assertNotIn("imagen", p)
+            self.assertTrue(p.get("imagen"), p["id"])        # cada pregunta lleva su dibujo para que el niño sepa de qué se habla
             vistas.append(p["id"]); h.append({"id": p["id"], "fonema": p["fonema"], "hallo_palabra": False})
         self.assertEqual(vistas[0], "c0")
         self.assertEqual(len(vistas), len(cv.CALENTAMIENTO) + len(cv.FASE2))
@@ -262,3 +262,54 @@ class TestSenalesDeLaRespuesta(unittest.TestCase):
     def test_voz_baja_foni_pide_hablar_un_poco_mas_fuerte(self):
         h = [{"id": "c0"}, {"id": "c1"}, {"id": "c2"}, {"id": "q4", "voz_baja": True}]
         self.assertIn("bajito", cv.siguiente_pregunta(h)["pregunta"])
+
+
+class TestCharlaAdaptativa(unittest.TestCase):
+    """Cuando el niño ya mostró un error en un sonido, el test pasa a otros sonidos."""
+
+    def _hasta(self, ids, extra=None):
+        h = [{"id": i, "fonema": None, "hallo_palabra": True, "dijo_no": False} for i in ids]
+        for t in h:
+            t.update((extra or {}).get(t["id"], {}))
+        return h
+
+    def test_sin_errores_pregunta_todo(self):
+        h = self._hasta(["c0", "c1", "c2"])
+        vistos = []
+        while True:
+            p = cv._siguiente(h)
+            if p.get("fin"):
+                break
+            vistos.append(p["id"])
+            h.append({"id": p["id"], "fonema": p["fonema"], "hallo_palabra": True, "dijo_no": False})
+        self.assertEqual(vistos, [q[0] for q in cv.FASE2])
+
+    def test_un_error_en_r_salta_las_otras_palabras_con_r(self):
+        h = self._hasta(["c0", "c1", "c2", "q4"], {"q4": {"con_error": True, "error_en": ["r"]}})
+        vistos = []
+        while True:
+            p = cv._siguiente(h)
+            if p.get("fin"):
+                break
+            vistos.append(p["id"])
+            h.append({"id": p["id"], "fonema": p["fonema"], "hallo_palabra": True, "dijo_no": False})
+        self.assertNotIn("q9", vistos)                       # «rana» tiene el mismo sonido que «perro»: no se insiste
+        self.assertIn("q5", vistos); self.assertIn("q6", vistos); self.assertIn("q10", vistos)   # los otros sonidos sí
+
+    def test_el_total_baja_cuando_se_salta_un_sonido(self):
+        h = self._hasta(["c0", "c1", "c2", "q4"], {"q4": {"con_error": True}})
+        p = cv._siguiente(h)
+        self.assertEqual(p["total"], len(cv.CALENTAMIENTO) + len(cv.FASE2) - 1)     # se salta «rana»
+
+    def test_errores_en_todos_los_sonidos_termina_antes(self):
+        ids = ["c0", "c1", "c2"]
+        extra = {}
+        h = self._hasta(ids)
+        for q in cv.FASE2:
+            p = cv._siguiente(h)
+            if p.get("fin"):
+                break
+            h.append({"id": p["id"], "fonema": p["fonema"], "hallo_palabra": True, "dijo_no": False, "con_error": True})
+        self.assertTrue(cv._siguiente(h).get("fin"))
+        self.assertLess(len(h), len(cv.CALENTAMIENTO) + len(cv.FASE2))
+

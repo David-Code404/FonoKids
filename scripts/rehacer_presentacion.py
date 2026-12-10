@@ -147,7 +147,7 @@ def construir():
     s = nueva(prs); fondo(s, 28)
     titulo(s, "Tecnologías", "que usamos")
     tapa = caja(s, 0.5, 2.5, 0.28, 4.6, relleno="02142C", linea=None, forma=MSO_SHAPE.RECTANGLE)    # tapa la rayita que trae el fondo
-    bloques = [("Audio", ["Whisper: pasa la voz a texto", "wav2vec 2.0: analiza los sonidos", "Clasificador de audio propio · 97,4 %"]),
+    bloques = [("Audio", ["Whisper: pasa la voz a texto", "wav2vec 2.0: analiza los sonidos", "Clasificador de audio propio · 97,4 %", "LLM: entiende el contexto"]),
                ("Video", ["HRNet / FAN: 68 puntos de la cara", "TCN + Conformer: lee la boca", "Precisión del modelo · 89,7 %"]),
                ("Decisión", ["Reglas de decisión por tipo de error", "Alerta por puntaje de pronunciación", "Fusión de las opiniones de audio y video"]),
                ("Plataforma", ["FastAPI: servidor", "React: la app y el informe", "MySQL: guarda las sesiones"])]

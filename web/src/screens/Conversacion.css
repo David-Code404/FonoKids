@@ -584,3 +584,4 @@
 .conv-esperados .conv-esperado span { flex: 1 1 55%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 .conv-esperados .conv-esperado input { flex: 1 1 40%; min-width: 0; }
 .conv-esperados small { color: #6a7783; font-size: 12px; line-height: 1.35; }
+
