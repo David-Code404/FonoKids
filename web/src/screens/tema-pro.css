@@ -589,3 +589,41 @@ audio.db-resp { height: 36px; }
 .db-fuente small { opacity: .75; font-size: 12.5px; }
 .db-fuente .mal { color: #ff8a8a; }
 @media (max-width: 700px) { .db-fuentes { grid-template-columns: 1fr; } }
+
+.db-momento { margin: 6px 0 2px !important; font-size: 13.5px; color: #ffd166; }
+.db-solucion { display: flex; flex-direction: column; gap: 3px; margin: 8px 0; padding: 9px 12px; border-radius: 12px; background: rgba(74, 222, 128, .09); border: 1px solid rgba(74, 222, 128, .35); font-size: 13.5px; line-height: 1.35; }
+.db-solucion b { color: #4ade80; }
+
+.dc-charla { display: flex; flex-direction: column; gap: 10px; margin: 12px 0 18px; }
+.dc-turno { display: flex; flex-direction: column; gap: 6px; }
+.dc-foni, .dc-nina { display: flex; gap: 10px; align-items: flex-start; max-width: 780px; }
+.dc-nina { align-self: flex-end; justify-content: flex-end; }
+.dc-foni > div, .dc-nina > div { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14); border-radius: 14px; padding: 8px 12px; }
+.dc-nina > div { background: rgba(74,222,128,.08); border-color: rgba(74,222,128,.3); }
+.dc-foni p, .dc-nina p { margin: 3px 0; font-size: 14.5px; }
+.dc-av { font-size: 28px; }
+.dc-img { font-size: 44px; }
+.dc-nina audio { height: 30px; width: 260px; }
+.dc-tit { margin: 18px 0 8px; }
+
+.db-err-res p { margin: 4px 0 8px; }
+.db-err-tipos { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.db-chip { display: inline-block; padding: 3px 10px; border-radius: 999px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); font-size: 12.5px; }
+.db-chip.boca { background: rgba(255,209,102,.12); border-color: rgba(255,209,102,.4); }
+.db-err-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 4px; }
+.db-boca-av { margin: 4px 0; color: #ffd166; font-size: 13.5px; }
+.db-reco { display: flex; flex-direction: column; gap: 12px; }
+.db-reco-intro { margin: 0 0 8px; opacity: .8; font-size: 13.5px; }
+.db-plan { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+.db-plan-c { background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.12); border-radius: 14px; padding: 10px 14px; }
+.db-plan-t { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 4px; }
+.db-plan-n { width: 24px; height: 24px; border-radius: 50%; background: #4ade80; color: #04230f; font-weight: 800; display: grid; place-items: center; font-size: 13px; }
+.db-plan-c p { margin: 4px 0; font-size: 13.5px; }
+.db-plan-c ol { margin: 6px 0 0; padding-left: 20px; font-size: 13.5px; line-height: 1.45; }
+.db-lista { margin: 4px 0 0; padding-left: 20px; font-size: 14px; line-height: 1.55; }
+.db-alerta { border-color: rgba(255,138,138,.45) !important; background: rgba(255,138,138,.06) !important; }
+
+.conv-pantalla .nino .nino-mic { cursor: default !important; pointer-events: none; }
+.conv-pantalla .nino .nino-mic.apagado { background: #64748b !important; animation: none !important; }
+
+.conv-pantalla .nino .nino-mic.tocable { cursor: pointer !important; pointer-events: auto; }

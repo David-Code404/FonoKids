@@ -199,7 +199,7 @@ def registrar(app, deps):
 
     @r.post("/conversacion/turno")
     async def conv_turno(audio: UploadFile = File(...), nombre: str = Form(...), sesion_id: int = Form(None),
-                         pregunta_id: str = Form(""), fonema: str = Form(""), objetivos: str = Form("[]")):
+                         pregunta_id: str = Form(""), fonema: str = Form(""), objetivos: str = Form("[]"), video: UploadFile = File(None)):
         import json as _json
         import conversacion as cv
         if not deps["modelo_listo"]():
@@ -215,6 +215,16 @@ def registrar(app, deps):
         with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as t:
             t.write(datos)
             ruta_tmp = t.name
+        ruta_video = None           # el video de la respuesta (opcional): con él se mide la boca en TODAS las palabras de la frase, no solo en la pedida
+        if video is not None:
+            try:
+                dv = await video.read()
+                if dv:
+                    with tempfile.NamedTemporaryFile(delete=False, suffix=os.path.splitext(video.filename or "")[1] or ".webm") as tv:
+                        tv.write(dv)
+                        ruta_video = tv.name
+            except Exception:
+                ruta_video = None
         try:
             onda = deps["cargar_audio"](ruta_tmp)
             # El niño NO tiene que hablar fuerte: cada micrófono entrega un volumen distinto (el de una laptop llega muy bajito). Se sube el volumen de la respuesta antes de
@@ -381,7 +391,7 @@ def registrar(app, deps):
                     import archivo as _ar
                     ya = {cv._sin_tildes(h["palabra"]) for h in hallazgos}
                     ini_ya = {x[:2] for x in ya}      # una palabra mal escrita que empieza igual que la esperada («cado» por «carro») ya está explicada
-                    extra = _ar.analizar_voz(onda.numpy() if hasattr(onda, "numpy") else onda, deps, ev, guardar=None)
+                    extra = _ar.analizar_voz(onda.numpy() if hasattr(onda, "numpy") else onda, deps, ev, guardar=None, ruta_video=ruta_video)
                     for h in extra.get("hallazgos", []):
                         pw = cv._sin_tildes(h["palabra"])
                         if pw in ya or (hallo_obj and pw[:2] in ini_ya):
@@ -492,10 +502,12 @@ def registrar(app, deps):
                     "menciono": cv.palabras_mencionadas(texto, tema) if (texto and pregunta_id != "c0") else [],
                     "comentario": _comentario_foni(texto) if (texto and calidad["ok"] and pregunta_id not in ("c0",)) else None}
         finally:
-            try:
-                os.remove(ruta_tmp)
-            except OSError:
-                pass
+            for _f in (ruta_tmp, ruta_video):
+                try:
+                    if _f:
+                        os.remove(_f)
+                except OSError:
+                    pass
 
     @r.post("/conversacion/analisis")
     def conv_analisis(datos: dict):

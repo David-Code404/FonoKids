@@ -75,9 +75,10 @@ export const sorteo = (lista, n) => [...lista].sort(() => Math.random() - 0.5).s
 export const conversacionSiguiente = (historial, escenario = null, nombre = null, palabras = null) =>
   fetch(`${base()}/conversacion/siguiente`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ historial, escenario, nombre, palabras }) }).then(json);
 
-export function conversacionTurno(blob, { nombre, sesionId, preguntaId, fonema, objetivos }) {
+export function conversacionTurno(blob, { nombre, sesionId, preguntaId, fonema, objetivos, video = null }) {
   const f = form({ nombre, sesion_id: sesionId, pregunta_id: preguntaId, fonema, objetivos: JSON.stringify(objetivos || []) });
   f.append("audio", blob, "respuesta.wav");
+  if (video) f.append("video", video, "respuesta.webm");          // con el video se mide la boca en todas las palabras de la frase
   return fetch(`${base()}/conversacion/turno`, { method: "POST", body: f }).then(json);
 }
 

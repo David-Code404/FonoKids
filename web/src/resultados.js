@@ -152,7 +152,7 @@ export function armarFrasesArchivo(hallazgos = []) {
       const ev = armarEventos(mios)[0];
       if (ev) {
         const dicha = mios.find((h) => h.dicha)?.dicha || null;
-        return { w, estado: "mal", quiso: dicha ? (ev.palabra || mios[0].objetivo) : null, dicha, tipo: ev.tipo, texto: ev.texto, sonido: ev.nombre, posicion: ev.posicion, esperado_ipa: ev.esperado_ipa, oido: ev.oido, t: ev.t, tFin: ev.tFin };
+        return { w, estado: "mal", quiso: dicha ? (ev.palabra || mios[0].objetivo) : null, dicha, tipo: ev.tipo, texto: ev.texto, sonido: ev.nombre, posicion: ev.posicion, esperado_ipa: ev.esperado_ipa, oido: ev.oido, t: ev.t, tFin: ev.tFin, fonema: ev.fonema };
       }
       if (mios.every((h) => h.confiable === false)) return { w, estado: "sin_medir" };
       if (mios.some((h) => h.estado === "requiere_revision")) return { w, estado: "revisar", t: mios[0].t_inicio ?? null };

@@ -481,14 +481,15 @@ export default function ConversacionScreen() {
           try { mr.stop(); } catch { ok(null); }
         })
       : Promise.resolve(null);
-    if (!blob) { setMensaje("No se grabó nada. Toca «Responder» otra vez."); return; }
+    if (!blob) { setMensaje("No se oyó nada. Foni sigue escuchando."); return; }
     // CHARLA EN TIEMPO REAL: si en toda la respuesta no se oyó voz, es silencio (sin esperar al servidor). Si hubo voz, la respuesta se analiza en SEGUNDO PLANO y Foni
     // sigue con la siguiente pregunta enseguida, sin que el niño espere. (Solo con el saludo se espera, porque ahí se obtiene el nombre.)
     if (p.charla) {
       if (!huboVozRef.current) { manejarSilencio(); return; }
       silenciosRef.current = 0;
       const tarea = (async () => {
-        const r = await conversacionTurno(blob, { nombre: clave, sesionId: sesion, preguntaId: p.id, fonema: p.fonema || "", objetivos: p.objetivos });
+        const vid = await videoListo.catch(() => null);
+        const r = await conversacionTurno(blob, { nombre: clave, sesionId: sesion, preguntaId: p.id, fonema: p.fonema || "", objetivos: p.objetivos, video: vid });
         if (!r.transcripcion || r.calidad_ok === false) return null;
         setHistorial((h) => h.map((t) => (t.id === p.id ? { ...t, hallo_palabra: r.hallo_palabra, dijo_no: r.dijo_no } : t)));
         if (p.id !== "c0") videoListo.then((v) => setFrases((f) => [...f, { pregunta: p.pregunta, texto: r.transcripcion, palabras: r.frase_palabras || [], perfil: p.id === "c1" || p.id === "c2", medio: v || blob, senales: r.senales || null, reintento: !!p.reintento }]));
@@ -765,15 +766,29 @@ export default function ConversacionScreen() {
         {verPista && pregunta?.pista && <p className="nino-pista">💡 {pregunta.pista}</p>}
         <div className="nino-turno">
           {!grabando ? (
-            <button className="nino-mic" onClick={() => { if (!micOnRef.current) { alternarMic(); return; } silenciosRef.current = 0; pausadoRef.current = false; continuoRef.current = true; setEsperaToque(false); callar(); cortarInterrupcion(); setHablando(false); responder(); }} disabled={procesando || !pregunta} aria-label="Hablar">
-              <span>🎤</span>
-              <b>{procesando ? "Pensando…" : !micOn ? "Micrófono apagado" : "Te escucho…"}</b>
-            </button>
+            pregunta?.charla ? (
+              <div className={`nino-mic ${micOn ? "" : "apagado"}`} role="status" aria-live="polite">
+                <span>{micOn ? "🎤" : "🔇"}</span>
+                <b>{procesando ? "Pensando…" : !micOn ? "Micrófono apagado" : "Te escucho…"}</b>
+              </div>
+            ) : (
+              <button className="nino-mic tocable" onClick={() => { silenciosRef.current = 0; pausadoRef.current = false; continuoRef.current = micOnRef.current; setEsperaToque(false); callar(); cortarInterrupcion(); setHablando(false); responder(); }} disabled={procesando || !pregunta} aria-label="Hablar">
+                <span>🎤</span>
+                <b>{procesando ? "Pensando…" : "Toca y habla"}</b>
+              </button>
+            )
           ) : (
-            <button className="nino-mic grabando" onClick={listo} aria-label="Terminé" style={{ "--nivel": nivel }}>
-              <span className="nino-ondas"><i /><i /><i /><i /><i /></span>
-              <b>Te escucho… (o toca cuando termines)</b>
-            </button>
+            pregunta?.charla ? (
+              <div className="nino-mic grabando" role="status" aria-live="polite" style={{ "--nivel": nivel }}>
+                <span className="nino-ondas"><i /><i /><i /><i /><i /></span>
+                <b>Te escucho…</b>
+              </div>
+            ) : (
+              <button className="nino-mic tocable grabando" onClick={listo} aria-label="Terminé" style={{ "--nivel": nivel }}>
+                <span className="nino-ondas"><i /><i /><i /><i /><i /></span>
+                <b>Te escucho… (toca cuando termines)</b>
+              </button>
+            )
           )}
           <div className="nino-aux">
             <button className="nino-btn oir" onClick={() => decir(pregunta.pregunta, escucharLuego())} disabled={grabando || procesando || !pregunta}>🔊 Escuchar otra vez</button>

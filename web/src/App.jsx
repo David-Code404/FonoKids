@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import ConversacionScreen from "./screens/ConversacionScreen.jsx";
 import EtiquetarScreen from "./screens/EtiquetarScreen.jsx";
 import DemoScreen from "./screens/DemoScreen.jsx";
+import DemoCharlaScreen from "./screens/DemoCharlaScreen.jsx";
 import "./screens/tema-pro.css";
 
 // FonoKids es una CONVERSACIÓN guiada con el niño (no un juego):
@@ -18,5 +19,6 @@ export default function App() {
   }, []);
   if (hash === "#/etiquetar") return <EtiquetarScreen />;
   if (hash === "#/demo") return <DemoScreen />;
+  if (hash === "#/demo-charla") return <DemoCharlaScreen />;
   return <ConversacionScreen />;
 }

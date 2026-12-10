@@ -299,6 +299,13 @@ export default function Resumen({ respuestas, hallazgos, nombre, palabras, archi
                           <b>{x.quiso ? <>«{x.dicha}» <i>→</i> debió ser «{x.quiso}»</> : <>«{x.w}» salió mal</>}</b>
                           <span className="db-tipo">{TIPO_CLINICO[x.tipo] || "Falla"}{x.posicion ? ` · ${x.posicion === "inicial" ? "al inicio" : x.posicion === "final" ? "al final" : "en medio"} de la palabra` : ""}</span>
                           <p>{x.texto ? x.texto.charAt(0).toUpperCase() + x.texto.slice(1) : ""}{x.esperado_ipa ? ` · debía sonar /${x.esperado_ipa.replace(/ /g, "")}/` : ""}</p>
+                          {x.t != null && <p className="db-momento">⏱ <b>Momento exacto:</b> {formatoTiempo(x.t)}{x.tFin != null && formatoTiempo(x.tFin) !== formatoTiempo(x.t) ? ` a ${formatoTiempo(x.tFin)}` : ""} {esVideoArchivos ? "del video: ahí fue donde se dijo mal." : "de la grabación."}</p>}
+                          {(() => { const pc = pistaCara(x.fonema); const que = { Omisión: "El sonido no salió: dilo completo, sin comerte nada.", Sustitución: "Salió otro sonido en su lugar: practica solo este sonido, despacio.", Distorsión: "El sonido salió deformado: mira cómo se coloca la boca y repítelo.", Adición: "Se agregó un sonido de más: dilo más despacio, sílaba por sílaba.", Inversión: "Se cambió el orden de los sonidos: dilo por partes y luego junto." }[TIPO_CLINICO[x.tipo]] || "Escucha cómo se dice y repítelo despacio."; return (
+                            <div className="db-solucion"><b>💡 Cómo solucionarlo</b>
+                              <span>{que}</span>
+                              {pc && <span>{pc.parte}: {pc.texto}</span>}
+                              <span>Practica: escucha «{x.quiso || x.w}», {esVideoArchivos ? "míralo en el video y " : ""}repítelo 3 veces.</span>
+                            </div>); })()}
                           <div className="db-falla-bt">
                             <button onClick={() => { callar(); hablar(x.quiso || x.w, { forzar: true }); }}>🔊 Así se dice «{x.quiso || x.w}»</button>
                             {onIr && x.t != null && <button className="db-ver" onClick={() => onIr(x.t)}>▶ {verTxt} · {formatoTiempo(x.t)}</button>}
@@ -347,47 +354,90 @@ export default function Resumen({ respuestas, hallazgos, nombre, palabras, archi
           )}
           {tab === "errores" && (
             <div className="db-errs">
-              {onPracticar && mejorar.length > 1 && (
-                <button className="db-practicar" onClick={() => onPracticar(armarPractica(mejorar.slice(0, 4), 2))}>
-                  🎮 Practicar todas
-                </button>
-              )}
-              {errores.length === 0 ? <div className="db-caja"><p className="db-vacio">Sin errores medidos ✔</p></div> : errores.map((f, i) => (
-                <div key={i} className={`db-err ${f.clase}`}>
-                  <b>{f.imagen} {f.palabra}</b>
-                  <span className="db-tipo">{f.tipo || "A revisar"}</span>
-                  <p>{f.detalle || `El sonido ${f.sonido} salió flojo`}{f.donde && f.donde !== "—" ? ` · ${f.donde}` : ""}</p>
-                  {grabaciones.length > 0 && f.hs[0] && (
-                    <>
-                      <BotonGrafica k={`e${i}`} />
-                      {abiertas[`e${i}`] && <GraficaSonido onda={ondaDe(f)} h={f.hs.find((x) => x.diag) || f.hs[0]} palabra={f.palabra} />}
-                    </>
+              {errores.length === 0 ? <div className="db-caja"><p className="db-vacio">Sin errores medidos ✔ Todas las palabras salieron bien.</p></div> : (
+                <>
+                  <div className="db-caja db-err-res">
+                    <h4>⚠️ Resumen de errores</h4>
+                    <p><b>{nMal}</b> palabra{nMal === 1 ? "" : "s"} con error{nDud ? <> y <b>{nDud}</b> a revisar</> : ""}, de {filas.length} evaluadas.{imp.problemas[0] ? <> El sonido que más falló: <b>{imp.problemas[0].nombre}</b> ({imp.problemas[0].errores} {imp.problemas[0].errores === 1 ? "vez" : "veces"}).</> : null}</p>
+                    <div className="db-err-tipos">
+                      {tipos.filter((t) => t.n > 0).map((t) => <span key={t.t} className="db-chip" title={QUE[TIPO_CLINICO[t.t]] || ""}>{TIPO_CLINICO[t.t]} · {t.n}</span>)}
+                      {esVideoArchivos && video.conCara > 0 && filas.filter((f) => f.bocaCerrada || f.murmullo).length > 0 && <span className="db-chip boca">👄 Boca: {filas.filter((f) => f.bocaCerrada).length} cerrada · {filas.filter((f) => f.murmullo).length} murmullo</span>}
+                    </div>
+                    <small>Los errores son «posibles»: es una guía para el profesional, no un diagnóstico.</small>
+                  </div>
+                  {onPracticar && mejorar.length > 1 && (
+                    <button className="db-practicar" onClick={() => onPracticar(armarPractica(mejorar.slice(0, 4), 2))}>🎮 Practicar todas</button>
                   )}
-                  {onIr && f.t0 !== null && <button className="db-ver" onClick={() => verEnVideo(f.t0)}>▶ {verTxt}</button>}
-                </div>
-              ))}
+                  {errores.map((f, i) => (
+                    <div key={i} className={`db-err ${f.clase}`}>
+                      <div className="db-err-cab"><b>{f.imagen} {f.palabra}</b><span className="db-tipo">{f.tipo || "A revisar"}</span>{f.sonido && <span className="db-chip">Sonido {f.sonido}</span>}</div>
+                      <p><b>Qué pasó:</b> {f.detalle || `El sonido ${f.sonido} salió flojo`}{f.donde && f.donde !== "—" ? ` · ${f.donde}` : ""}.</p>
+                      {f.t0 !== null && <p className="db-momento">⏱ <b>Momento exacto:</b> {formatoTiempo(f.t0)}{f.t1 != null && formatoTiempo(f.t1) !== formatoTiempo(f.t0) ? ` a ${formatoTiempo(f.t1)}` : ""} {esVideoArchivos ? "del video" : "de la grabación"}</p>}
+                      {(f.bocaCerrada || f.murmullo) && <p className="db-boca-av">👄 {f.bocaCerrada ? "La cámara no vio mover los labios: dijo la palabra con la boca cerrada." : "Abrió muy poco la boca (murmuró)."}</p>}
+                      {f.pista && <div className="db-solucion"><b>💡 Cómo solucionarlo</b><span>{f.pista.parte}: {f.pista.texto}</span><span>Escucha «{f.palabra}» bien dicha y repítela 3 veces, despacio.</span></div>}
+                      <div className="db-falla-bt">
+                        <button onClick={() => { callar(); hablar(f.palabra, { forzar: true }); }}>🔊 Así se dice «{f.palabra}»</button>
+                        {onIr && f.t0 !== null && <button className="db-ver" onClick={() => verEnVideo(f.t0)}>▶ {verTxt}</button>}
+                      </div>
+                      {grabaciones.length > 0 && f.hs[0] && (
+                        <>
+                          <BotonGrafica k={`e${i}`} />
+                          {abiertas[`e${i}`] && <GraficaSonido onda={ondaDe(f)} h={f.hs.find((x) => x.diag) || f.hs[0]} palabra={f.palabra} />}
+                        </>
+                      )}
+                    </div>
+                  ))}
+                </>
+              )}
             </div>
           )}
           {tab === "reco" && (
-            <div className="db-caja">
-              <h4>Cómo mejorar</h4>
-              {mejorar.length === 0 ? <p className="db-vacio">Todo salió bien ✔ Sin palabras para mejorar.</p> : (
-                <div className="db-mej">
-                  {mejorar.map((f, i) => (
-                    <div key={i} className={`db-mej-c ${f.clase}`}>
-                      <div className="db-mej-t"><b>{f.imagen} {f.palabra}</b><span className="db-tipo">{f.sonido}</span></div>
-                      {f.pista && <p>{f.pista.parte} {f.pista.texto}</p>}
-                      <small>Repítela despacio{f.practicar.length ? ` · prueba también: ${f.practicar.slice(0, 3).join(", ")}` : ""}</small>
+            <div className="db-reco">
+              {mejorar.length === 0 ? <div className="db-caja"><h4>💡 Recomendaciones</h4><p className="db-vacio">Todo salió bien ✔ No hay sonidos que reforzar. Vuelve a evaluar en un mes.</p></div> : (
+                <>
+                  <div className="db-caja">
+                    <h4>🎯 Qué practicar primero</h4>
+                    <p className="db-reco-intro">Ordenado del sonido que más falló al que menos. Empieza por el 1.</p>
+                    <div className="db-plan">
+                      {imp.problemas.map((pr, i) => (
+                        <div key={pr.fonema} className="db-plan-c">
+                          <div className="db-plan-t"><span className="db-plan-n">{i + 1}</span><b>{pr.nombre}</b><span className="db-chip">{pr.errores} {pr.errores === 1 ? "error" : "errores"} · {pr.ejemplos.slice(0, 3).join(", ")}</span></div>
+                          {pr.pista && <p>{pr.pista.parte}: {pr.pista.texto}</p>}
+                          <ol>
+                            <li>Dilo <b>solo</b>, despacio, mirándote al espejo: el sonido {pr.nombre}.</li>
+                            <li>Dilo dentro de palabras: <b>{(pr.practicar || []).slice(0, 4).join(", ") || pr.ejemplos.join(", ")}</b>.</li>
+                            <li>Dilo en una frase corta y luego en una charla.</li>
+                          </ol>
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
+                    {onPracticar && <button className="db-practicar" onClick={() => onPracticar(armarPractica(mejorar.slice(0, 4), 2))}>🎮 Practicar ahora</button>}
+                  </div>
+                  <div className="db-caja">
+                    <h4>📅 Cuánto y cómo</h4>
+                    <ul className="db-lista">
+                      <li><b>5 minutos al día</b>, mejor 3 o 4 veces por semana, que una hora un solo día.</li>
+                      <li>Practicar <b>jugando</b>: sin presión, felicitando cada intento y sin decir «mal».</li>
+                      <li>Un sonido a la vez: no pasar al siguiente hasta que el primero salga fácil.</li>
+                      <li>Oír la palabra bien dicha (botón «Así se dice») antes de repetirla.</li>
+                      {esVideoArchivos && filas.filter((f) => f.bocaCerrada || f.murmullo).length > 0 && <li><b>Abrir más la boca</b> al hablar: en el video se vio la boca casi cerrada en algunas palabras.</li>}
+                    </ul>
+                  </div>
+                  <div className="db-caja">
+                    <h4>👨‍👩‍👧 Para la familia y el docente</h4>
+                    <ul className="db-lista">
+                      <li>No corregir de golpe: repetir la palabra bien dicha con naturalidad («¡Sí, el perro!»).</li>
+                      <li>Hablarle despacio y de frente para que vea la boca.</li>
+                      <li>Leer cuentos y cantar juntos: ayuda a oír y repetir los sonidos.</li>
+                    </ul>
+                  </div>
+                  <div className="db-caja db-alerta">
+                    <h4>🩺 ¿Cuándo consultar a un especialista?</h4>
+                    <p>{nMal >= 3 || imp.problemas.some((x) => x.errores >= 2) ? "Hay varios errores o un sonido que se repite: conviene que lo revise un fonoaudiólogo o terapeuta del lenguaje." : "Si en 3 o 4 semanas de práctica los errores siguen igual, consulta a un fonoaudiólogo."} Este informe es una guía de tamizaje, <b>no un diagnóstico</b>.</p>
+                  </div>
+                  <p className="db-nota">🔁 Vuelve a evaluar en unas 2 semanas para ver el progreso.</p>
+                </>
               )}
-              {onPracticar && mejorar.length > 0 && (
-                <button className="db-practicar" onClick={() => onPracticar(armarPractica(mejorar.slice(0, 4), 2))}>
-                  🎮 Practicar
-                </button>
-              )}
-              <p className="db-nota">Vuelve a evaluar en unos días.</p>
             </div>
           )}
         </div>
