@@ -107,6 +107,7 @@ function Respuesta({ medio }) {
 
 export default function Resumen({ respuestas, hallazgos, nombre, palabras, archivo, archivos = [], onIr, onPracticar, frases: charla = [] }) {
   const grabaciones = archivos.length ? archivos : archivo ? [archivo] : [];
+  const esVideoArchivos = grabaciones.some((g) => String(g.type || "").startsWith("video"));
   const verTxt = grabaciones.length && !grabaciones.some((g) => String(g.type || "").startsWith("video")) ? "Oír en la grabación" : "Ver en el video";       // un audio no tiene video
   const [ondas, setOndas] = useState({});                 // audio de cada archivo, ya decodificado, para dibujar el sonido de cada palabra
   useEffect(() => {
@@ -210,6 +211,27 @@ export default function Resumen({ respuestas, hallazgos, nombre, palabras, archi
                 <Kpi t="PALABRAS" v={kPal} sub={`${nOk} de ${filas.length} bien`} c={tono(kPal)} />
                 <Kpi t="FONEMAS" v={kFon} sub="sonidos con buena claridad" c={tono(kFon)} />
                 <Kpi t="ERRORES" v={kErr} sub={`${nMal} con error${nDud ? ` · ${nDud} a revisar` : ""}`} c={tono(kErr, false)} />
+              </div>
+              <div className="db-fuentes">
+                <div className="db-fuente">
+                  <h5>🔊 Audio · lo que se oyó</h5>
+                  <p>{audio.analizadas} palabras escuchadas: <b>{nOk} bien</b>{nMal ? <>, <b className="mal">{nMal} con error de sonido</b></> : ""}{nDud ? <>, {nDud} a revisar</> : ""}.</p>
+                  <small>{nMal ? "Mira la pestaña «Palabras»: dice qué sonido se cambió, se omitió o salió deformado." : "No se oyó ningún sonido cambiado."}</small>
+                </div>
+                <div className="db-fuente">
+                  <h5>🎥 Video · lo que se vio</h5>
+                  {video.conCara > 0 ? (
+                    <>
+                      <p>Se vio la boca en {video.conCara} de {filas.length} palabras{(() => { const c = filas.filter((f) => f.bocaCerrada).length, m = filas.filter((f) => f.murmullo).length; return c + m ? <>: <b className="mal">{c ? `${c} con la boca cerrada` : ""}{c && m ? " y " : ""}{m ? `${m} murmuradas` : ""}</b></> : <>: <b>todas con buen movimiento</b></>; })()}.</p>
+                      <small>En «Palabras» ves el segundo exacto de cada palabra en el video.</small>
+                    </>
+                  ) : (
+                    <>
+                      <p>{esVideoArchivos ? "No se pudo ver la cara en este video." : "Esta evaluación fue solo con audio, no hay video."}</p>
+                      <small>{esVideoArchivos ? "Prueba con más luz y la cara de frente a la cámara." : "Con una grabación en video también se revisa si abrió la boca o murmuró."}</small>
+                    </>
+                  )}
+                </div>
               </div>
               <div className="db-veredicto">
                 <b>{nMal === 0 && nDud === 0 ? "👏 ¡Muy bien!" : nMal > 0 ? "🔎 Hay palabras para practicar" : "🔎 Algunas palabras para revisar"}</b>

@@ -581,3 +581,11 @@ audio.db-resp { height: 36px; }
 .conv-pantalla .nino:has(.nino-imagen) .nino-pregunta { font-size: clamp(17px, 3vh, 26px) !important; }
 .conv-pantalla .nino:has(.nino-imagen) .nino-camino i { width: 4.2vh !important; height: 4.2vh !important; font-size: 2.2vh !important; }
 .conv-pantalla .nino .nino-imagen { min-height: 0 !important; line-height: 1.05 !important; border-width: 4px !important; box-shadow: 0 5px 0 rgba(0, 0, 0, .18), 0 0 30px rgba(255, 224, 102, .5) !important; }
+
+.db-fuentes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
+.db-fuente { background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.12); border-radius: 14px; padding: 12px 14px; }
+.db-fuente h5 { margin: 0 0 6px; font-size: 14px; letter-spacing: .3px; }
+.db-fuente p { margin: 0 0 4px; font-size: 14px; line-height: 1.4; }
+.db-fuente small { opacity: .75; font-size: 12.5px; }
+.db-fuente .mal { color: #ff8a8a; }
+@media (max-width: 700px) { .db-fuentes { grid-template-columns: 1fr; } }

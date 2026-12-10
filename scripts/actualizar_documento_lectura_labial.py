@@ -308,9 +308,8 @@ def editar():
             "la autorización del padre, madre o tutor. La interfaz usa un tema oscuro profesional y se adapta a pantallas angostas.")
     cambiar_con_titulo("Camino de cada sonido.", "Conversación con Foni.",
                        "El test principal es una charla en tiempo real. El niño toca «Empezar» y Foni lo saluda, le hace dos preguntas para conocerlo (edad, curso, familia y mascota) y juegan a 12 adivinanzas de «completa la frase» («El animal que ladra y mueve la cola es el…») con palabras de "
-                       "mucha carga fonética: perro, cuchara, sol, tren, plato, rana, globo, mariposa, plátano, chocolate, ladrillos y profesora. El micrófono se abre solo después de cada pregunta y se cierra solo cuando el niño termina de hablar (espera sus pausas, como un asistente de voz); "
-                       "cada respuesta se analiza en segundo plano mientras Foni sigue y nombra lo que el niño dijo («¡Ah, perro y gato!»). Si no habla, Foni espera, pregunta otra vez y, si sigue en silencio, deja la "
-                       "charla en pausa. Se entiende el contexto: si a «¿qué te gusta comer?» responde «me gusta la tota», se marca «torta» mal dicha (omisión de la R); si dice «mi tía Tota» es un nombre y no se evalúa "
+                       "mucha carga fonética: perro, cuchara, sol, tren, plato, rana, globo, mariposa, plátano, chocolate, ladrillos y profesora. Cada pregunta muestra un dibujo grande de lo que se pregunta. El micrófono está siempre activo, como en un asistente de voz: el niño puede contestar en cualquier momento, incluso interrumpir a Foni, y solo se apaga con un botón; se cierra solo cuando el niño termina de hablar (espera sus pausas) y el audio se refuerza por software para que baste una voz normal o baja; "
+                       "cada respuesta se analiza en segundo plano mientras Foni sigue y nombra lo que el niño dijo («¡Ah, perro y gato!»). Si no habla, Foni sigue escuchando; si no entiende, pide una sola vez que lo repita. El test se adapta: cuando detecta un error en un sonido, deja de preguntar otras palabras con ese sonido y pasa a otros sonidos para ver si hay más dificultades. Se entiende el contexto: si a «¿qué te gusta comer?» responde «me gusta la tota», se marca «torta» mal dicha (omisión de la R); si dice «mi tía Tota» es un nombre y no se evalúa "
                        "(mayúscula o palabra tras «tía», «amigo»). Se analizan todas las palabras de cada frase con wav2vec 2.0 y, en el informe, cada palabra sale bien, mal, a revisar o nombre. La cámara mira los labios en "
                        "cada palabra: si se dijo con la boca cerrada (apertura de los labios menor de 0,08 de la distancia entre los ojos) se marca como error. Un modelo de lenguaje local (Qwen2.5-1.5B) propone qué palabra quiso decir el niño y los sonidos de wav2vec 2.0 lo confirman o lo descartan; así se detectan sustituciones, omisiones, distorsiones, adiciones e inversiones («cocholate» por «chocolate»). "
                        "Cada respuesta indica si habló muy bajito, repitió o se trabó, o no contestó la adivinanza (Foni la repite una vez con una pista); la cámara marca la boca cerrada y el murmullo y compara la boca con la de los clips bien dichos. El niño nunca ve «mal», solo comentarios amables.")
@@ -354,7 +353,7 @@ def editar():
     celda("App web React (camino de etapas y pasos)", "App web React (conversación e informe)")
     celda("Verificado navegando la app: etapas rectangulares", "Verificado en el navegador: inicio, demo con grabaciones reales e informe completo")
     celda("Esfuerzo en ejercicios, práctica y prueba inicial", "Informe de resultados (resumen, tabla, comparación de voz y de boca)")
-    celda("Estrellas visibles y guardadas", "Verificado en pantalla con el demo de 6 palabras; 76 pruebas del servidor y 18 de la web aprobadas")
+    celda("Estrellas visibles y guardadas", "Verificado en pantalla con el demo de 6 palabras; 80 pruebas del servidor y 18 de la web aprobadas")
     celda("Registro de ejercicios (MySQL", "Autorización y base de datos (MySQL)")
     celda("Guardado verificado contra una base real", "Sin la autorización del tutor el servidor rechaza la grabación; la base guarda niños, sesiones y producciones")
     celda("Etapas y prueba para adelantar", "Fusión de opiniones y alerta por puntaje")
@@ -411,7 +410,7 @@ def editar():
                  f"({pct(d_ok, d_n)} %) y {d_det} de {d_nm} ({pct(d_det, d_nm)} %). Las etiquetas de ese conjunto las generó un sistema que también usa GOP, por lo que el acuerdo no equivale a "
                  "exactitud; por eso la fusión se verificó además con Mendeley.")
     añadir_h("8.4.3 Pruebas automáticas")
-    añadir_p("", "76 pruebas del servidor y 18 de la web, todas aprobadas; la web compila sin errores. Las pruebas del servidor incluyen audios vacíos, ruido y archivos inválidos.")
+    añadir_p("", "80 pruebas del servidor y 18 de la web, todas aprobadas; la web compila sin errores. Las pruebas del servidor incluyen audios vacíos, ruido y archivos inválidos.")
 
     # --- discusión, limitaciones y conclusiones
     cambiar("Los resultados confirman que se puede combinar una señal visual",

@@ -550,5 +550,26 @@ def analizar_voz(x, deps, ev, guardar=None, esperado="", ruta_video=None):
                 os.remove(ruta)
             except OSError:
                 pass
+    hallazgos = quitar_duplicados(hallazgos)
     return {"transcripcion": " ".join(textos), "duracion_s": round(len(x) / SR, 1), "segmentos": len(segs), "no_concluyentes": no_concl,
             "palabras": palabras, "hallazgos": hallazgos}
+
+
+def quitar_duplicados(hallazgos):
+    """El mismo error, en el mismo instante, no debe salir dos veces en el informe.
+    Pasa cuando un trozo de audio se solapa con el siguiente («cucaracha» dos veces) o cuando una palabra sale como «botar» y «botarla»
+    en el mismo segundo: se deja una sola, la más larga."""
+    def firma(h):
+        return (round(h.get("t_inicio") or 0.0, 1), h.get("estado"), tuple((e.get("tipo"), e.get("esperado"), e.get("producido")) for e in h.get("errores") or []))
+    vistos, salida = {}, []
+    for h in hallazgos:
+        if not str(h.get("estado", "")).startswith("posible") or not h.get("errores"):
+            salida.append(h); continue
+        k = firma(h)
+        if k not in vistos:
+            vistos[k] = len(salida); salida.append(h)
+        else:
+            i = vistos[k]
+            if len(h.get("palabra") or "") > len(salida[i].get("palabra") or ""):
+                salida[i] = h
+    return salida
