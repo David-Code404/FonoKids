@@ -528,3 +528,18 @@ input::selection, textarea::selection { background: rgba(56, 189, 248, .45); }
 .db-letrero b { font-size: 20px; } .db-letrero b em { font-style: normal; color: #86efac; } .db-letrero b s { color: #fda4af; }
 .db-letrero small { display: block; margin-top: 2px; opacity: .85; font-size: 13px; }
 .db-video-caja .db-letrero.est { position: static; margin-top: 8px; }
+
+/* Informe corto: veredicto, palabras para practicar, bien dichas. */
+.db-veredicto { display: flex; flex-direction: column; gap: 2px; padding: 14px 18px; border-radius: 14px; background: rgba(255, 255, 255, .05); margin: 10px 0; }
+.db-veredicto b { font-size: 22px; } .db-veredicto span { opacity: .85; }
+.db-bien { margin: 10px 2px; color: #86efac; font-size: 15px; }
+.db-boca { font-style: normal; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: rgba(99, 102, 241, .22); color: #c7d2fe; }
+.db-resp { display: block; width: 100%; max-width: 360px; margin-top: 6px; border-radius: 10px; }
+audio.db-resp { height: 36px; }
+
+/* Cómo habló en cada respuesta: etiquetas cortas. */
+.db-senales { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.db-senales span { font-size: 13px; padding: 3px 10px; border-radius: 999px; background: rgba(255, 255, 255, .08); }
+.db-senales .aviso { background: rgba(245, 158, 11, .22); color: #fde68a; }
+.db-senales .otro { background: rgba(99, 102, 241, .22); color: #c7d2fe; }
+.db-senales-res { margin: 10px 2px; }

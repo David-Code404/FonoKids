@@ -9,7 +9,7 @@ import { getServerUrl } from "../api.js";
 // escuchar, con su onda y espectrograma) y su veredicto; a la derecha el VIDEO de la boca (se puede ver) con las medidas de los labios y su veredicto.
 const norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 const descApertura = (a) => (a < 0.08 ? "labios casi cerrados" : a < 0.22 ? "apertura media" : "boca muy abierta");
-const TIPO = { sustitucion: "Sustitución", omision: "Omisión", distorsion: "Distorsión", adicion: "Adición" };
+const TIPO = { sustitucion: "Sustitución", omision: "Omisión", distorsion: "Distorsión", adicion: "Adición", inversion: "Inversión" };
 
 function Onda({ datos }) {
   const lienzo = useRef(null);

@@ -20,7 +20,7 @@ export const SONIDOS = {
   "ʝ": { nombre: "LL / Y", clave: "ll", palabras: ["lluvia", "llave", "pollo", "payaso"] },
 };
 
-const ESTADOS_PROBLEMA = new Set(["posible_sustitucion", "posible_omision", "posible_distorsion", "posible_adicion"]);
+const ESTADOS_PROBLEMA = new Set(["posible_sustitucion", "posible_omision", "posible_distorsion", "posible_adicion", "posible_inversion"]);
 
 // Lo que opina el modelo visual (TCN + Conformer) sobre la boca al decir la palabra. Es una segunda opinión, no decide.
 export function textoCamara(prob) {
@@ -37,6 +37,7 @@ export function describirError(e) {
   if (e.tipo === "sustitucion") return `se oyó ${pro} en lugar de ${esp}`;
   if (e.tipo === "omision") return `no se oyó el sonido ${esp}`;
   if (e.tipo === "adicion") return `se agregó un sonido ${pro}`;
+  if (e.tipo === "inversion") return `se invirtieron los sonidos: dijo ${pro} donde iba ${esp}`;
   if (e.tipo === "distorsion") {
     const suena = { "ʃ": "sh", "ɕ": "sh", "ʂ": "sh", "ʒ": "sh", "ʑ": "sh", "tɕ": "ch", "tʃ": "ch", "tʂ": "ch", "dʒ": "ch", "θ": "th (lengua entre los dientes)", "ð": "th (lengua entre los dientes)" }[e.producido];
     return suena ? `se oyó una «${suena}» ${pro} en lugar de ${esp}: sonó distorsionado` : `el sonido ${esp} sonó distorsionado`;
@@ -88,7 +89,7 @@ export function sacarNombre(texto) {
 
 const ETIQUETA_RESULTADO = {
   correcta: "correcta", posible_sustitucion: "posible sustitución", posible_omision: "posible omisión",
-  posible_distorsion: "posible distorsión", posible_adicion: "posible adición", requiere_revision: "requiere revisión profesional", no_concluyente: "no concluyente",
+  posible_distorsion: "posible distorsión", posible_adicion: "posible adición", posible_inversion: "posible inversión", requiere_revision: "requiere revisión profesional", no_concluyente: "no concluyente",
 };
 
 // Los DATOS MEDIDOS de la conversación, ordenados por sonido, para (1) la tabla del profesional y (2) el modelo de IA que redacta el análisis.
@@ -218,7 +219,7 @@ export function sonidosMarcados(evento) {
   return { debia, oyo };
 }
 
-export const TIPO_CLINICO = { sustitucion: "Sustitución", omision: "Omisión", distorsion: "Distorsión", adicion: "Adición" };
+export const TIPO_CLINICO = { sustitucion: "Sustitución", omision: "Omisión", distorsion: "Distorsión", adicion: "Adición", inversion: "Inversión" };
 export const POSICION_ES = { inicial: "inicio de palabra", medial: "medio de palabra", final: "final de palabra", unica: "sonido aislado" };
 
 // Una sola tarjeta por palabra y momento, aunque tenga varios errores (un profesional lee «cucaracha: 2 errores», no dos tarjetas iguales).

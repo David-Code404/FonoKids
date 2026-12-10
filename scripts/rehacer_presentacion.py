@@ -124,23 +124,24 @@ def construir():
     # 4b --------------------------------------------------------------- el juego con Foni
     s = nueva(prs); fondo(s, 4)
     titulo(s, "Un juego con Foni,", "no un examen", w=11.5)
-    texto(s, 0.8, 2.2, 11.5, 0.5, "Un solo test de 6 imágenes. El estilo cambia cada vez, las palabras y los sonidos medidos no.", size=17, color=GRIS)
-    tarjetas = [("Foni explica", "«Vamos a jugar un jueguito»: el niño sabe qué hacer antes de empezar."),
-                ("Una pregunta clara", "«¿Qué ves en la imagen?» con una imagen y el micrófono."),
-                ("Segunda oportunidad", "Si no se entiende, Foni da una pista y lo deja intentar otra vez.")]
+    texto(s, 0.8, 2.2, 11.5, 0.5, "Una charla de 15 preguntas, solo con la voz: saludo, dos para conocerlo y 12 adivinanzas.", size=17, color=GRIS)
+    tarjetas = [("Foni explica", "«Vamos a jugar a las adivinanzas»: toca el micrófono una vez y habla."),
+                ("Una pista clara", "«El animal que ladra y mueve la cola es el…» y el niño completa."),
+                ("Segunda oportunidad", "Si habla de otra cosa, Foni repite la adivinanza una vez con una pista.")]
     for i, (t, d) in enumerate(tarjetas):
         x = 0.8 + i * 4.1
         caja(s, x, 2.95, 3.8, 2.0)
         circulo_num(s, x + 0.25, 3.2, 0.55, i + 1, size=17)
         texto(s, x + 1.0, 3.2, 2.6, 0.55, t, size=18, bold=True, anclaje=MSO_ANCHOR.MIDDLE)
         texto(s, x + 0.3, 3.95, 3.25, 0.95, d, size=14, color="C9D8E4")
-    palabras = [("carro", "R fuerte"), ("flor", "R suave"), ("sopa", "S"), ("globo", "L"), ("serpiente", "P"), ("torre", "R fuerte")]
-    texto(s, 0.8, 5.3, 6.0, 0.4, "Las 6 imágenes y el sonido que miden", size=15, color=GRIS)
+    palabras = [("perro", "R fuerte"), ("cuchara", "R suave"), ("sol", "S"), ("tren", "R suave"), ("plato", "P"), ("rana", "R fuerte"),
+                ("globo", "L"), ("mariposa", "P"), ("plátano", "P"), ("chocolate", "L"), ("ladrillos", "L"), ("profesora", "R suave")]
+    texto(s, 0.8, 5.05, 6.0, 0.4, "Las 12 palabras de las adivinanzas y el sonido que miden", size=15, color=GRIS)
     for i, (p, snd) in enumerate(palabras):
-        x = 0.8 + i * 1.98
-        caja(s, x, 5.8, 1.85, 1.0, relleno="0E2B47", linea=AZUL, redondeo=0.2)
-        texto(s, x, 5.88, 1.85, 0.5, p, size=18, bold=True, align=PP_ALIGN.CENTER, anclaje=MSO_ANCHOR.MIDDLE)
-        texto(s, x, 6.37, 1.85, 0.35, snd, size=13, color=AZUL, align=PP_ALIGN.CENTER, anclaje=MSO_ANCHOR.MIDDLE)
+        x, y = 0.8 + (i % 6) * 1.98, 5.5 + (i // 6) * 0.9
+        caja(s, x, y, 1.85, 0.8, relleno="0E2B47", linea=AZUL, redondeo=0.2)
+        texto(s, x, y + 0.04, 1.85, 0.42, p, size=16, bold=True, align=PP_ALIGN.CENTER, anclaje=MSO_ANCHOR.MIDDLE)
+        texto(s, x, y + 0.45, 1.85, 0.3, snd, size=12, color=AZUL, align=PP_ALIGN.CENTER, anclaje=MSO_ANCHOR.MIDDLE)
 
     # 5 ---------------------------------------------------------------- tecnologías usadas
     s = nueva(prs); fondo(s, 28)

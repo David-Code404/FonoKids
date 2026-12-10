@@ -28,7 +28,7 @@ const AVENTURAS = {
 };
 // Micrófono: sube solo el volumen si el niño habla bajito, quita ruido y el eco de la voz de Foni.
 const AUDIO_MIC = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-const TOTAL_PREGUNTAS = 6;      // 6 imágenes: las más importantes
+const TOTAL_PREGUNTAS = 15;     // la charla: saludo, conocerlo (2) y las 12 adivinanzas
 
 export default function ConversacionScreen() {
   const [fase, setFase] = useState("cargando");   // cargando | inicio | conversando | fin | error
@@ -462,7 +462,7 @@ export default function ConversacionScreen() {
         const r = await conversacionTurno(blob, { nombre: clave, sesionId: sesion, preguntaId: p.id, fonema: p.fonema || "", objetivos: p.objetivos });
         if (!r.transcripcion || r.calidad_ok === false) return null;
         setHistorial((h) => h.map((t) => (t.id === p.id ? { ...t, hallo_palabra: r.hallo_palabra, dijo_no: r.dijo_no } : t)));
-        if (p.id !== "c0") setFrases((f) => [...f, { pregunta: p.pregunta, texto: r.transcripcion, palabras: r.frase_palabras || [], perfil: p.id === "c1" || p.id === "c2" }]);
+        if (p.id !== "c0") videoListo.then((v) => setFrases((f) => [...f, { pregunta: p.pregunta, texto: r.transcripcion, palabras: r.frase_palabras || [], perfil: p.id === "c1" || p.id === "c2", medio: v || blob, senales: r.senales || null, reintento: !!p.reintento }]));
         if (p.id === "c0") { const n = sacarNombre(r.transcripcion); setNombreDicho(n); nombreRef.current = n; }
         registrarHallazgos(p, r, videoListo);
         return r;
@@ -471,10 +471,10 @@ export default function ConversacionScreen() {
       // Se espera un momento (hasta 2,5 s, sin mostrar «Pensando») a lo que entendió Foni, para comentarlo como un médico que te escucha: «¡Ah, perro y gato!».
       // Si el análisis tarda más, Foni sigue sin esperarlo y el resultado se agrega cuando llegue.
       setHablando(true);
-      const r0 = await Promise.race([tarea, new Promise((ok) => setTimeout(() => ok(undefined), 2500))]);
+      const r0 = await Promise.race([tarea, new Promise((ok) => setTimeout(() => ok(undefined), 4500))]);
       setHablando(false);
       if (r0 === null) { manejarSilencio(); return; }
-      const nuevoC = [...historialRef.current, { id: p.id, fonema: p.fonema, hallo_palabra: r0 ? r0.hallo_palabra : true, dijo_no: !!(r0 && r0.dijo_no), menciono: r0?.menciono || [] }];
+      const nuevoC = [...historialRef.current, { id: p.id, fonema: p.fonema, hallo_palabra: r0 ? r0.hallo_palabra : true, dijo_no: !!(r0 && r0.dijo_no), menciono: r0?.menciono || [], comentario: r0?.comentario || null, otra_cosa: !!r0?.senales?.otra_cosa, voz_baja: !!r0?.senales?.voz_baja }];
       historialRef.current = nuevoC;
       setHistorial(nuevoC);
       setMensaje("");
@@ -511,7 +511,7 @@ export default function ConversacionScreen() {
         decir(`¡Casi! Te ayudo. ${p.pista || ""} Dime otra vez, ¿qué ves en la imagen?`);
         return;
       }
-      if (p.id !== "c0" && r.transcripcion) setFrases((f) => [...f, { pregunta: p.pregunta, texto: r.transcripcion, palabras: r.frase_palabras || [], perfil: p.id === "c1" || p.id === "c2" }]);
+      if (p.id !== "c0" && r.transcripcion) videoListo.then((v) => setFrases((f) => [...f, { pregunta: p.pregunta, texto: r.transcripcion, palabras: r.frase_palabras || [], perfil: p.id === "c1" || p.id === "c2", medio: v || blob, senales: r.senales || null, reintento: !!p.reintento }]));
       if (p.id === "c0" && r.transcripcion) { const n = sacarNombre(r.transcripcion); setNombreDicho(n); nombreRef.current = n; }   // «me llamo Ana» -> Ana
       if (String(p.id).startsWith("img_")) {
         const vbR = await videoListo;
@@ -586,7 +586,7 @@ export default function ConversacionScreen() {
           <section className="conv-opcion">
             <div className="conv-icono">🎙️</div>
             <h2>Grabar al niño</h2>
-            <p>Foni <b>conversa</b> con el niño: le hace preguntas y él contesta hablando, como en una charla. Usa el <b>micrófono y la cámara</b>. Foni primero lo conoce (nombre, edad, familia) y luego sigue la charla: son unas 9 preguntas, unos 5 minutos.</p>
+            <p>Foni <b>conversa</b> con el niño: le hace preguntas y él contesta hablando, como en una charla. Usa el <b>micrófono y la cámara</b>. Foni primero lo conoce (nombre, edad, familia) y luego juegan a las adivinanzas: «completa la frase». Son unos 8 minutos de juego.</p>
             <button className="conv-boton conv-grande" disabled={!acepta} onClick={() => empezar(null)}>🎙️ Empezar a grabar</button>
           </section>
           <section className="conv-opcion">

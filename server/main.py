@@ -1407,6 +1407,60 @@ def _labios_de(landmarks_por_frame, tam=None):
             "variacion_ancho": round((max(anch) - min(anch)) / anch_med, 3) if anch_med else None, "cuadros": len(landmarks_por_frame), "con_cara": len(aper)}
 
 
+_REF_BOCA = {}
+
+
+def _descriptor_boca(forma):
+    """Cómo se mueve la boca, sin importar qué tan abierta es en términos absolutos: la curva de apertura (de 0 a 1) y la del ancho, a lo largo de la palabra."""
+    f = np.asarray(forma, dtype=np.float64)
+    ap = np.linalg.norm(f[:, 14] - f[:, 18], axis=1)
+    an = np.linalg.norm(f[:, 0] - f[:, 6], axis=1)
+    if ap.max() < 1e-6 or an.mean() < 1e-6:
+        return None
+    return np.concatenate([ap / ap.max(), an / an.mean() - 1.0])
+
+
+def _referencia_boca(palabra):
+    """Con las tomas CORRECTAS de esa palabra (los datos de landmarks con que se entrenó el modelo visual): el movimiento promedio de la boca y qué tanto se aleja cada
+    toma buena de ese promedio. Sirve para decir qué tan parecida a una toma bien dicha es la boca de un niño."""
+    p = _normalizar_palabra(palabra)
+    if p in _REF_BOCA:
+        return _REF_BOCA[p]
+    carpeta = os.path.join(BASE_DIR, "data", "landmarks_cara_completa_npy", f"{p}_correcto")
+    ref = None
+    if os.path.isdir(carpeta):
+        ds = []
+        for f in sorted(os.listdir(carpeta))[:150]:
+            if not f.endswith(".npy"):
+                continue
+            try:
+                a = np.load(os.path.join(carpeta, f))
+                forma = _forma_labios(list(a[:, :136].reshape(-1, 68, 2)[:, 48:68])) if a.ndim == 2 and a.shape[1] >= 136 else None
+                d = _descriptor_boca(forma) if forma is not None else None
+            except Exception:
+                d = None
+            if d is not None:
+                ds.append(d)
+        if len(ds) >= 10:
+            m = np.mean(ds, axis=0)
+            ref = {"media": m, "dist": np.sort([float(np.sqrt(np.mean((x - m) ** 2))) for x in ds]), "n": len(ds)}
+    _REF_BOCA[p] = ref
+    return ref
+
+
+def _parecido_boca(forma_norm, palabra):
+    """Qué tan parecido es el movimiento de la boca al de las tomas bien dichas de esa palabra: 0 a 100 (el % de tomas buenas que se alejan MÁS del promedio que esta).
+    Un murmullo o la boca casi quieta da una curva plana y sale muy abajo. None si no hay referencia de esa palabra."""
+    ref = _referencia_boca(palabra)
+    if ref is None or forma_norm is None:
+        return None
+    d = _descriptor_boca(forma_norm)
+    if d is None:
+        return {"parecido": 0, "n_ref": ref["n"]}
+    dist = float(np.sqrt(np.mean((d - ref["media"]) ** 2)))
+    return {"parecido": int(round(100.0 * float(np.mean(ref["dist"] >= dist)))), "n_ref": ref["n"]}
+
+
 FPS_MODELO = 30.0           # los clips con que se entrenó el modelo visual (40 a 60 cuadros en 1,5 a 2 s) van a ~30 cuadros por segundo
 MAX_PASO_CUADROS_S = 0.1    # si el video tiene menos de ~10 cuadros por segundo la boca se mueve más rápido que el video y no se puede medir
 
@@ -1446,6 +1500,11 @@ def _clasificar_frames(frames, p, clases, en_modelo=True, landmarks=None, instan
             ultimo = v
         positions.append(v)
     labios = _labios_de(landmarks_por_frame, (frames[0].shape[1], frames[0].shape[0]) if frames else None)
+    if labios and labios.get("forma_norm") is not None:
+        try:
+            labios.update(_parecido_boca(labios["forma_norm"], p) or {})
+        except Exception as e:
+            print(f"[AVISO] No se pudo comparar la boca con la de referencia ({e}).", flush=True)
     filled = fill_missing_frames(positions)
     if filled is None or detected / len(frames) < MIN_DETECCION_CARA:
         return {"valid": False, "en_modelo": en_modelo, "reason": "no se vio la cara completa", "labios": labios}
@@ -1810,6 +1869,24 @@ def _voz_piper():
 
 # Se carga en segundo plano al arrancar para que la primera frase de Fofo no tarde.
 threading.Thread(target=_voz_piper, daemon=True).start()
+
+
+def _precargar_llm():
+    """Carga el modelo de lenguaje local cuando los modelos de audio ya están (así el primer turno de la charla no espera y la tarjeta ya sabe cuánto espacio queda)."""
+    import time as _t
+    for _ in range(600):
+        if _state.get("audio_model") is not None:
+            break
+        _t.sleep(1)
+    try:
+        import llm as _llm
+        if _llm.disponible():
+            _llm._cargar()
+    except Exception as e:
+        print(f"[llm] No se pudo precargar: {e}", flush=True)
+
+
+threading.Thread(target=_precargar_llm, daemon=True).start()
 
 
 def _wav_a_array(ruta):

@@ -33,7 +33,7 @@ def _fuente():
 
 ETIQUETAS_ESTADO = {
     "correcta": "Correcta", "posible_sustitucion": "Posible sustitución", "posible_omision": "Posible omisión", "posible_distorsion": "Posible distorsión",
-    "posible_adicion": "Posible adición", "no_concluyente": "No concluyente", "requiere_revision": "Requiere revisión",
+    "posible_adicion": "Posible adición", "posible_inversion": "Posible inversión", "no_concluyente": "No concluyente", "requiere_revision": "Requiere revisión",
 }
 
 

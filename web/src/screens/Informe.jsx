@@ -8,8 +8,9 @@ const DEFINICION = {
   omision: "No dice un sonido",
   distorsion: "Dice el sonido de forma incorrecta (sin llegar a ser otro sonido)",
   adicion: "Agrega un sonido que no corresponde",
+  inversion: "Cambia el orden de los sonidos",
 };
-const ORDEN = ["sustitucion", "omision", "distorsion", "adicion"];
+const ORDEN = ["sustitucion", "omision", "distorsion", "adicion", "inversion"];
 
 // Confianza = cuántas palabras con ese sonido se pudieron medir (con 1 sola palabra el dato es débil).
 const confianza = (n) => (n >= 3 ? "Alta" : n === 2 ? "Media" : "Baja");

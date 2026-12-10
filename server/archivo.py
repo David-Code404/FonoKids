@@ -190,6 +190,16 @@ def rescatar_palabra(w, deps, ev):
 _sin_t = lambda t: "".join(c for c in unicodedata.normalize("NFD", str(t).lower().replace("ñ", "#")) if unicodedata.category(c) != "Mn").replace("#", "ñ")
 
 
+def _inversion(esp, pro):
+    """«cocholate» por «chocolate», «mapirosa» por «mariposa»: los mismos sonidos con dos de ellos cambiados de lugar. Devuelve las dos operaciones o None."""
+    if len(esp) != len(pro):
+        return None
+    dif = [i for i in range(len(esp)) if esp[i] != pro[i]]
+    if len(dif) == 2 and esp[dif[0]] == pro[dif[1]] and esp[dif[1]] == pro[dif[0]]:
+        return [("inversion", i, esp[i], pro[i]) for i in dif]
+    return None
+
+
 def rescatar_en_contexto(w, palabras_contexto, deps, ev):
     """Respuesta a una pregunta abierta («¿qué te gusta comer?»): si el reconocedor escribió una palabra que no está entre las esperadas («tota») pero a UN solo sonido de
     distancia hay una palabra del tema («torta»), el niño dijo mal esa palabra. Solo con un candidato claro. Devuelve {palabra, esperados, producidos, errores} o None."""
@@ -212,6 +222,9 @@ def rescatar_en_contexto(w, palabras_contexto, deps, ev):
         if len(lp) < 4 or abs(len(lp) - len(pro)) > 1:
             continue
         dist, ops = _alinear(lp, pro)
+        inv = _inversion(lp, pro)
+        if inv:
+            dist, ops = 1, inv
         if dist == 1:
             cands.append((cw, lp, ops))
     if len(cands) != 1:
@@ -247,6 +260,9 @@ def rescate_por_texto(texto, objetivo, deps, ev):
         if abs(len(pro) - len(esp)) > 1:
             continue
         dist, ops = _alinear(esp, pro)
+        inv = _inversion(esp, pro)
+        if inv:
+            dist, ops = 1, inv
         if dist == 1 and (mejor is None):
             mejor = (w2, pro, ops)
     if not mejor:
@@ -411,6 +427,15 @@ def analizar_voz(x, deps, ev, guardar=None, esperado="", ruta_video=None):
             tema_c = [] if dado else _cvc.tema_de_texto(texto)
             tema_cn = {_cvc._sin_tildes(x) for x in tema_c}
             nombres_c = _cvc.nombres_propios(texto_libre if not dado else texto)
+            # El modelo de lenguaje local lee la FRASE entera y propone qué palabra quiso decir el niño en lugar de una que no tiene sentido; solo es una propuesta:
+            # se acepta si los sonidos lo confirman (rescatar_en_contexto + _corrobora). Sin modelo se usan solo las listas de palabras del tema.
+            quiso_llm = {}
+            if not dado:
+                try:
+                    import llm as _llm
+                    quiso_llm = {_cvc._sin_tildes(x["dicha"]): x["quiso"] for x in _llm.palabras_mal_dichas(texto_libre)}
+                except Exception:
+                    quiso_llm = {}
             vistas = {}
             for w in re.findall(r"[a-záéíóúüñ]+", texto.lower()):
                 if len(w) < 3 or vistas.get(w, 0) >= 2 or palabras >= MAX_PALABRAS:
@@ -437,10 +462,16 @@ def analizar_voz(x, deps, ev, guardar=None, esperado="", ruta_video=None):
                 resc = None
                 if not confiable and not dado:
                     resc = rescatar_palabra(w, deps, ev)
-                if resc is None and tema_c and len(w) >= 4 and _cvc._sin_tildes(w) not in tema_cn and _cvc._sin_tildes(w) not in nombres_c and _cvc._sin_tildes(w) not in _cvc._COMUNES:
-                    rc = rescatar_en_contexto(w, tema_c, deps, ev)
-                    if rc and any(e["objetivo"] for e in rc["errores"]) and _corrobora(rc, list(pf.get("ventana_reconocida") or [])):
-                        resc = rc
+                if resc is None and (tema_c or quiso_llm) and len(w) >= 4 and _cvc._sin_tildes(w) not in tema_cn and _cvc._sin_tildes(w) not in nombres_c and _cvc._sin_tildes(w) not in _cvc._COMUNES:
+                    q_llm = quiso_llm.get(_cvc._sin_tildes(w))
+                    for lista, origen in (([([q_llm], "llm")] if q_llm else []) + [(tema_c, "tema")]):
+                        if not lista:
+                            continue
+                        rc = rescatar_en_contexto(w, lista, deps, ev)
+                        if rc and any(e["objetivo"] for e in rc["errores"]) and _corrobora(rc, list(pf.get("ventana_reconocida") or [])):
+                            rc["origen"] = origen
+                            resc = rc
+                            break
                 elif dado and texto_libre and len(frases_esperadas) <= 1:
                     resc = rescate_por_texto(texto_libre, w, deps, ev)
                     if resc and not any(e["objetivo"] for e in resc["errores"]):
@@ -497,6 +528,10 @@ def analizar_voz(x, deps, ev, guardar=None, esperado="", ruta_video=None):
                         dis = distorsion_de_s(esperados, libre_alt)
                         if dis:
                             an = {**an, "estado": "posible_distorsion", "etiqueta": ev.ETIQUETA_ESTADO["posible_distorsion"], "errores": dis}
+                    # En habla corriente la g, la b y la d entre vocales se relajan («mi gato», «la dama») y el alineador las da por omitidas: sin la palabra dada por el
+                    # profesional eso no es un error seguro, queda «a revisar».
+                    if not dado and a_clave(f) in ("g", "b", "d") and an["estado"] == "posible_omision":
+                        an = {**an, "estado": "requiere_revision", "etiqueta": ev.ETIQUETA_ESTADO["requiere_revision"], "errores": []}
                     # Si lo que falló es OTRO sonido de la palabra (la «i» de «siete»), para este sonido (la S) la palabra está bien.
                     if an["estado"].startswith("posible") and not any(e.get("objetivo") for e in an["errores"]):
                         an = {**an, "estado": "correcta", "etiqueta": ev.ETIQUETA_ESTADO["correcta"], "errores": []}

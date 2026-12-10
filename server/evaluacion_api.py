@@ -163,6 +163,14 @@ def registrar(app, deps):
         d = datos or {}
         return cv.siguiente_pregunta(d.get("historial") or [], d.get("escenario") or None, d.get("nombre") or None, d.get("palabras") or None)
 
+    def _comentario_foni(texto):
+        """Frase de Foni que reacciona a lo que contó el niño, escrita por el modelo de lenguaje local; None si no hay modelo (se usa la plantilla)."""
+        try:
+            import llm as _llm
+            return _llm.comentario_de_foni(texto)
+        except Exception:
+            return None
+
     @r.post("/conversacion/turno")
     async def conv_turno(audio: UploadFile = File(...), nombre: str = Form(...), sesion_id: int = Form(None),
                          pregunta_id: str = Form(""), fonema: str = Form(""), objetivos: str = Form("[]")):
@@ -390,9 +398,16 @@ def registrar(app, deps):
             # («tota» por «torta») es esa palabra dicha mal; salvo que sea un nombre («mi tía Tota»), que no se evalúa.
             tema = cv.palabras_del_tema(pregunta_id, objs)
             try:
-                if calidad["ok"] and texto and pregunta_id != "c0" and tema:
+                quiso_llm = {}
+                if calidad["ok"] and texto and pregunta_id != "c0":
+                    try:
+                        import llm as _llm
+                        quiso_llm = {cv._sin_tildes(x["dicha"]): x["quiso"] for x in _llm.palabras_mal_dichas(texto)}      # el modelo de lenguaje lee la frase; los sonidos lo confirman
+                    except Exception:
+                        quiso_llm = {}
+                if calidad["ok"] and texto and pregunta_id != "c0" and (tema or quiso_llm):
                     import archivo as _arc
-                    tema_n = {cv._sin_tildes(w) for w in tema}
+                    tema_n = {cv._sin_tildes(w) for w in (tema or [])}
                     ya_h = {cv._sin_tildes(h.get("palabra") or "") for h in hallazgos} | {cv._sin_tildes(h.get("dicha") or "") for h in hallazgos}
                     previa = ""
                     for k_t, tk in enumerate(re.findall(r"[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+", texto)):
@@ -401,11 +416,17 @@ def registrar(app, deps):
                         previa = s_t
                         if nombre or len(s_t) < 4 or s_t in tema_n or s_t in ya_h or s_t in cv._COMUNES:
                             continue
-                        resc_c = _arc.rescatar_en_contexto(tk.lower(), tema, deps, ev)
-                        if not resc_c or not any(e_["objetivo"] for e_ in resc_c["errores"]):
-                            continue
                         pf_c = deps["puntuar_en_frase"](ruta_tmp, texto, tk.lower()) if deps.get("puntuar_en_frase") else None
-                        if pf_c and not _arc._corrobora(resc_c, list(pf_c.get("ventana_reconocida") or [])):
+                        resc_c = None
+                        for lista_c in ([[quiso_llm[s_t]]] if s_t in quiso_llm else []) + ([tema] if tema else []):
+                            rc_c = _arc.rescatar_en_contexto(tk.lower(), lista_c, deps, ev)
+                            if not rc_c or not any(e_["objetivo"] for e_ in rc_c["errores"]):
+                                continue
+                            if pf_c and not _arc._corrobora(rc_c, list(pf_c.get("ventana_reconocida") or [])):
+                                continue
+                            resc_c = rc_c
+                            break
+                        if resc_c is None:
                             continue
                         err_c = [e_ for e_ in resc_c["errores"] if e_["objetivo"]]
                         est_c = f"posible_{err_c[0]['tipo']}"
@@ -419,10 +440,26 @@ def registrar(app, deps):
                         ya_h.add(s_t)
             except Exception as e:
                 print(f"[AVISO] Análisis por contexto: {e}", flush=True)
-            return {"transcripcion": texto, "calidad_ok": bool(calidad["ok"]), "hallo_palabra": hallo_obj,
+            # SEÑALES de cómo habló (para el informe y para que Foni reaccione con cariño): voz bajita, repeticiones o tartamudeo, y si contestó la adivinanza.
+            senales = {"voz_baja": False, "repeticiones": [], "otra_cosa": False}
+            try:
+                if calidad["ok"] and texto and pregunta_id != "c0":
+                    senales["voz_baja"] = bool((calidad.get("nivel") or 1.0) < 0.05)
+                    reps = cv.detectar_repeticiones(texto)
+                    ya_r = {r_["palabra"] for r_ in reps}
+                    for h_ in hallazgos:
+                        if h_.get("palabra") not in ya_r and cv.repeticion_en_sonidos((h_.get("producido_ipa") or "").split(), (h_.get("esperado_ipa") or "").split()):
+                            reps.append({"palabra": h_["palabra"], "veces": 2, "tipo": "tartamudea"})
+                            ya_r.add(h_["palabra"])
+                    senales["repeticiones"] = reps
+                    senales["otra_cosa"] = bool(objs and not cv.dijo_no(texto) and not cv.respondio_la_pregunta(objs, hallazgos, texto))
+            except Exception as e:
+                print(f"[AVISO] Señales de la respuesta: {e}", flush=True)
+            return {"senales": senales, "transcripcion": texto, "calidad_ok": bool(calidad["ok"]), "hallo_palabra": hallo_obj,
                     "dijo_no": cv.dijo_no(texto) if texto else False, "hallazgos": hallazgos,
                     "frase_palabras": cv.clasificar_frase(texto, hallazgos, tema) if (texto and pregunta_id != "c0") else [],
-                    "menciono": cv.palabras_mencionadas(texto, tema) if (texto and pregunta_id != "c0") else []}
+                    "menciono": cv.palabras_mencionadas(texto, tema) if (texto and pregunta_id != "c0") else [],
+                    "comentario": _comentario_foni(texto) if (texto and calidad["ok"] and pregunta_id not in ("c0",)) else None}
         finally:
             try:
                 os.remove(ruta_tmp)

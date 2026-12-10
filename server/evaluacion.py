@@ -26,10 +26,10 @@ _CLASES = [("b", "β", "v"), ("d", "ð"), ("ɡ", "g", "ɣ"), ("ʝ", "j", "ɟ", "
 _REPRESENTANTE = {m: c[0] for c in _CLASES for m in c}
 _ROTICOS = {"ɾ", "r"}
 
-ESTADOS = ("correcta", "posible_sustitucion", "posible_omision", "posible_distorsion", "posible_adicion", "no_concluyente", "requiere_revision")
+ESTADOS = ("correcta", "posible_sustitucion", "posible_omision", "posible_distorsion", "posible_adicion", "posible_inversion", "no_concluyente", "requiere_revision")
 ETIQUETA_ESTADO = {
     "correcta": "Correcta según los criterios disponibles", "posible_sustitucion": "Posible sustitución", "posible_omision": "Posible omisión",
-    "posible_distorsion": "Posible distorsión", "posible_adicion": "Posible adición", "no_concluyente": "No concluyente",
+    "posible_distorsion": "Posible distorsión", "posible_adicion": "Posible adición", "posible_inversion": "Posible inversión", "no_concluyente": "No concluyente",
     "requiere_revision": "Requiere revisión profesional",
 }
 
@@ -98,7 +98,7 @@ def control_calidad(onda, sr=16000, voz_s=None):
         motivo = "sin_voz"
     elif snr is not None and snr < 10:
         motivo = "ruido"
-    return {"ok": motivo is None, "motivo": motivo, "duracion_s": round(dur, 2), "pico": round(pico, 3),
+    return {"ok": motivo is None, "motivo": motivo, "duracion_s": round(dur, 2), "pico": round(pico, 3), "nivel": round(p90, 4),
             "snr_db": None if snr is None else round(snr, 1), "recorte": round(recorte, 4), "voz_s": None if voz_s is None else round(voz_s, 2)}
 
 
@@ -615,7 +615,7 @@ def perfil(clave):
         d["palabras"] = sorted(d["palabras"])
         tablas.append(d)
     tablas.sort(key=lambda d: (-d["con_errores"], d["fonema"]))
-    tipos = {"sustitucion": 0, "omision": 0, "distorsion": 0, "adicion": 0}
+    tipos = {"sustitucion": 0, "omision": 0, "distorsion": 0, "adicion": 0, "inversion": 0}
     for p in validas:
         if not _es_correcta(p):
             for e in p["errores"]:

@@ -51,6 +51,24 @@ CALENTAMIENTO = [
     ("c2", None, "¿Con quién vives? ¿Tienes hermanitos o alguna mascota?", []),
 ]
 
+# FASE 2 de la charla: palabras con mucha carga fonética, en forma de adivinanza («completa la frase»). Cada una se pide una sola vez y en este orden; con ellas se ven
+# sustituciones, omisiones, adiciones e inversiones (perro, cuchara, sol, tren, plato, rana, globo, mariposa, plátano, chocolate, ladrillos, profesora).
+# (id, sonido principal, lo que dice Foni, palabras que se esperan)
+FASE2 = [
+    ("q4", "r", "¡Vamos a jugar a las adivinanzas! Yo te digo una pista y tú adivinas. El animal que ladra y mueve la cola es el...", ["perro"]),
+    ("q5", "ɾ", "¡Otra adivinanza! Para comer la sopa usamos una...", ["cuchara"]),
+    ("q6", "s", "¡Mira hacia arriba! Lo que brilla en el cielo de día es el...", ["sol"]),
+    ("q7", "ɾ", "¡Chu, chu! El vehículo que viaja por las vías es el...", ["tren"]),
+    ("q8", "p", "Vamos a la cocina. Para servir la comida usamos un...", ["plato"]),
+    ("q9", "r", "¡Croac, croac! El animal verde que salta y croa es la...", ["rana"]),
+    ("q10", "l", "¡Qué fiesta! Lo que usamos para inflar en los cumpleaños es un...", ["globo"]),
+    ("q11", "p", "Esta es muy linda. El insecto de alas de colores que antes fue gusano es la...", ["mariposa"]),
+    ("q12", "p", "Esta es para los que tienen hambre. La fruta amarilla y dulce que comen los monos es el...", ["plátano", "platano"]),
+    ("q13", "l", "¡Mmm, qué rico! El dulce marrón hecho de cacao es el...", ["chocolate"]),
+    ("q14", "l", "¡Vamos a construir una casa! Para construir paredes se usan los...", ["ladrillos", "ladrillo"]),
+    ("q15", "ɾ", "¡Última adivinanza! La persona que enseña en el salón de clases es la...", ["profesora", "maestra"]),
+]
+
 # Orden de observación: primero los sonidos clave del proyecto.
 ORDEN = ["r", "ɾ", "s", "l", "p"]            # la prueba rápida mide los 5 sonidos clave (el resto se mide con una grabación)
 CLAVE = {"r", "ɾ", "s", "l", "p"}               # estos se intentan hasta 2 veces; los demás una sola vez (conversación más corta)
@@ -87,7 +105,7 @@ def _como_dict(p):
 
 
 # Comentarios cortos entre pregunta y pregunta, para que se sienta como charla y no como examen. No dicen si lo que dijo está bien o mal.
-_REACCIONES = ["¡Uy, qué bien!", "¡Qué divertido!", "¡Me encanta!", "¡Wow, qué chévere!", "¡Genial!", "¡Qué bonito!"]
+_REACCIONES = ["¡Qué divertido!", "¡Me encanta jugar contigo!", "¡Wow, qué chévere!", "¡Ja, ja, qué bien lo pasamos!", "¡Genial!", "¡Esto está muy divertido!", "¡Seguimos jugando!"]
 
 
 def _con_reaccion(p, historial, nombre=None):
@@ -96,9 +114,15 @@ def _con_reaccion(p, historial, nombre=None):
         return p
     if ult.get("dijo_no"):
         r = "No te preocupes, sigamos charlando."
+    elif ult.get("otra_cosa"):
+        return p                                       # el reintento de la adivinanza ya empieza con su propio «¡Qué interesante!»
+    elif ult.get("voz_baja"):
+        r = "¡Te escuché bajito! Dímelo un poquito más fuerte, ¿sí?"
+    elif ult.get("comentario"):
+        r = str(ult["comentario"]).strip()           # lo escribió el modelo de lenguaje a partir de lo que el niño contó
     elif ult.get("menciono"):
         m = [str(x) for x in ult["menciono"][:3]]
-        r = f"¡Ah, {m[0] if len(m) == 1 else ', '.join(m[:-1]) + ' y ' + m[-1]}! {_REACCIONES[len(historial) % len(_REACCIONES)]}"
+        r = f"¡Ah, {m[0] if len(m) == 1 else ', '.join(m[:-1]) + ' y ' + m[-1]}!"
     else:
         r = _REACCIONES[len(historial) % len(_REACCIONES)]
         if nombre and len(historial) % 2 == 0:
@@ -170,14 +194,15 @@ _TEMAS = {
     "dulces": ["dulce", "helado", "pudín", "dona", "chocolate", "chicle", "churros", "chupetín", "caramelo", "torta", "galleta", "pastel", "gelatina", "caramelos"],
     "lluvia": ["lluvia", "llueve", "calle", "playa", "llave", "paraguas", "charco", "película", "dibujar", "televisión", "juego", "cuento", "pintar"],
 }
-_TEMA_DE = {"r1": "animales", "r2": "transporte", "r3": "juguetes", "e1": "frutas", "e2": "colores", "e3": "animales", "s2": "cuarto", "s1": "comida", "s3": "cielo", "l2": "recreo",
+_TEMA_DE = {"q4": "animales", "q5": "comida", "q6": "cielo", "q7": "transporte", "q8": "comida", "q9": "animales", "q10": "juguetes", "q11": "animales", "q12": "frutas", "q13": "dulces", "q14": "casa", "q15": "recreo", "r1": "animales", "r2": "transporte", "r3": "juguetes", "e1": "frutas", "e2": "colores", "e3": "animales", "s2": "cuarto", "s1": "comida", "s3": "cielo", "l2": "recreo",
             "l1": "animales", "l3": "cuentos", "p1": "comida", "p2": "mar", "p3": "parque", "k1": "casa", "g1": "animales", "x1": "bebidas", "b1": "transporte", "d1": "dulces",
             "ch1": "dulces", "f1": "animales", "y1": "lluvia"}
 
 
 def palabras_del_tema(pregunta_id, objetivos=()):
     """Palabras que se esperan como respuesta a esa pregunta (las del tema más las objetivo)."""
-    out = list(_TEMAS.get(_TEMA_DE.get(pregunta_id, ""), []))
+    pid = pregunta_id if pregunta_id in _TEMA_DE else (pregunta_id[:-1] if str(pregunta_id).endswith("b") else pregunta_id)       # «q4b» es el reintento de «q4»
+    out = list(_TEMAS.get(_TEMA_DE.get(pid, ""), []))
     for o in objetivos or []:
         w = o.get("palabra") if isinstance(o, dict) else o
         if w and w not in out:
@@ -269,23 +294,21 @@ def clasificar_frase(texto, hallazgos, contexto=()):
 
 
 def _charla(historial):
-    """Charla abierta: saludo y, por cada sonido clave que aún no se observó, una pregunta abierta (hasta 2 intentos por sonido clave). Sin imágenes."""
+    """Charla abierta. Primero el saludo y conocer al niño (nombre, edad y curso, familia y mascota). Después la FASE 2: las 12 adivinanzas de FASE2, una vez cada una y en orden.
+    Sin imágenes: todo hablado."""
     hechos = {t.get("id") for t in historial}
     for c in CALENTAMIENTO:
         if c[0] not in hechos:
             return {**_como_dict(c), "charla": True}
-    hechas = [t for t in historial if t.get("id") not in {c[0] for c in CALENTAMIENTO}]
-    if len(hechas) >= MAX_PREGUNTAS:
-        return {"fin": True}
-    for fon in ORDEN + [f for f in dict.fromkeys(q[1] for q in _BANCO) if f not in ORDEN]:
-        propios = [t for t in hechas if t.get("fonema") == fon]
-        if any(t.get("hallo_palabra") for t in propios) or len(propios) >= (2 if fon in CLAVE else 1):
-            continue
-        if fon not in CLAVE and len(hechas) >= len(CLAVE):
-            continue
-        for q in _BANCO:
-            if q[1] == fon and q[0] not in hechos:
-                return {**_como_dict(q), "charla": True, "tema": _TEMA_DE.get(q[0])}
+    for q in FASE2:
+        if q[0] not in hechos:
+            return {**_como_dict(q), "charla": True, "tema": _TEMA_DE.get(q[0])}
+        # Si hablaba de otra cosa, Foni la repite UNA vez, con cariño y una pista (sin decir que se equivocó).
+        t = next((x for x in historial if x.get("id") == q[0]), None)
+        if t and t.get("otra_cosa") and f"{q[0]}b" not in hechos:
+            base = re.sub(r"^(¡[^!]*!\s*)+", "", q[2])
+            pista = f"Te doy una pista: empieza con «{q[3][0][:2]}»."
+            return {**_como_dict((f"{q[0]}b", q[1], f"¡Qué interesante! Ahora intentemos otra vez. {base} {pista}", q[3])), "charla": True, "tema": _TEMA_DE.get(q[0]), "reintento": True}
     return {"fin": True}
 
 
@@ -310,6 +333,68 @@ def _siguiente_imagenes(historial, escenario=None):
             titulo, texto = consigna(tema, w, k)
             return {**_como_dict((f"img_{w}", fon, texto, [w], EMOJI[w])), "pista": PISTAS.get(w, ""), "tema_titulo": titulo}
     return {"fin": True}
+
+
+_REPETIBLES = {"muy", "no", "si", "ja", "jaja", "ya", "mmm", "ah", "oh", "uy", "ay", "eh"}
+
+
+def detectar_repeticiones(texto):
+    """Repeticiones en lo que se escribió: la misma palabra seguida («perro perro»), o un pedacito que se repite antes de la palabra («pe pe perro», «p-p-perro»).
+    Devuelve [{palabra, veces, tipo}] con tipo «repite» o «tartamudea». Una frase normal («el elefante», «la lavadora») no cuenta: el pedacito tiene que repetirse."""
+    bajo = (texto or "").lower()
+    toks = re.findall(r"[a-záéíóúüñ]+", bajo)
+    out, i = [], 0
+    # «c-u-c-u cuchara», «m-m-mamá»: pedacitos con guion; el reconocedor suele escribirlo así
+    for m in re.finditer(r"\b((?:[a-záéíóúüñ]{1,3}-)+)([a-záéíóúüñ]+)(?:\s+([a-záéíóúüñ]{3,}))?", bajo):
+        partes = m.group(1).rstrip("-").split("-")
+        ultima = m.group(2)
+        if len(ultima) <= 3:
+            partes.append(ultima)
+            palabra = m.group(3) or "".join(partes)
+        else:
+            palabra = ultima
+        if len(partes) >= 3 or partes[0] == partes[1 % len(partes)] and len(partes) >= 2:
+            out.append({"palabra": palabra, "veces": len(partes), "tipo": "tartamudea"})
+    if out:
+        return out
+    while i < len(toks):
+        j = i
+        while j + 1 < len(toks) and toks[j + 1] == toks[i]:
+            j += 1
+        veces = j - i + 1
+        if veces >= 2 and toks[i] not in _REPETIBLES:
+            sigue = toks[j + 1] if j + 1 < len(toks) else ""
+            if len(toks[i]) <= 3 and len(sigue) > len(toks[i]) and sigue.startswith(toks[i]):
+                out.append({"palabra": sigue, "veces": veces, "tipo": "tartamudea"})
+                j += 1
+            else:
+                out.append({"palabra": toks[i], "veces": veces, "tipo": "repite"})
+        i = j + 1
+    return out
+
+
+def repeticion_en_sonidos(oidos, esperados):
+    """Mira los SONIDOS que oyó wav2vec2 en la palabra: si empiezan con un bloque repetido («p e p e r o») y la palabra no lo tiene («perro»), repitió un pedazo."""
+    o = [str(x) for x in (oidos or [])]
+    e = [str(x) for x in (esperados or [])]
+    for k in (2, 3):
+        if len(o) >= 2 * k + 1 and o[:k] == o[k:2 * k] and e[:k] != e[k:2 * k] and len(o) > len(e):
+            return True
+    return False
+
+
+def respondio_la_pregunta(objetivos, hallazgos, texto):
+    """¿Contestó la adivinanza? Sí, si dijo la palabra pedida o algo muy parecido («pedo» por «perro», «ten» por «tren»), o si dijo solo una o dos palabras (lo más probable es que
+    sea un intento). No, si habló de otra cosa con una frase. Sin objetivos (preguntas abiertas) siempre sí."""
+    objs = [o for o in (objetivos or []) if (o.get("palabra") if isinstance(o, dict) else o)]
+    if not objs or not (texto or "").strip():
+        return True
+    if buscar_objetivos(texto, [o if isinstance(o, dict) else {"palabra": o} for o in objs]):
+        return True
+    obj = {_sin_tildes(o.get("palabra") if isinstance(o, dict) else o) for o in objs}
+    if any(_sin_tildes(h.get("palabra") or h.get("objetivo") or "") in obj and (h.get("dicha") or h.get("via") in ("palabra_parecida", "sonidos", "contexto")) for h in (hallazgos or [])):
+        return True
+    return len(re.findall(r"[a-záéíóúüñ]+", texto.lower())) <= 2
 
 
 def buscar_objetivos(transcripcion, objetivos):

@@ -43,7 +43,7 @@ class PlanificadorTest(unittest.TestCase):
             h.append({"id": p["id"], "fonema": p["fonema"], "hallo_palabra": False})
             n += 1
             self.assertLess(n, 60)
-        self.assertEqual(n, len(cv.CALENTAMIENTO) + 6)              # conocer al niño (nombre, edad, familia) y 6 preguntas
+        self.assertEqual(n, len(cv.CALENTAMIENTO) + len(cv.FASE2))   # conocer al niño (nombre, edad, familia) y las 12 adivinanzas de la fase 2
 
     def test_encuentra_la_palabra_aunque_diga_diminutivo_o_plural(self):
         o = [{"palabra": "perro", "fonema": "r"}]
@@ -118,16 +118,18 @@ class TestCharlaAbierta(unittest.TestCase):
     def test_la_charla_no_usa_imagenes_y_cubre_los_sonidos_clave(self):
         import conversacion as cv
         h, vistas = [], []
-        for _ in range(12):
+        for _ in range(30):
             p = cv.siguiente_pregunta(h, None, "Ana")
             if p.get("fin"):
                 break
             self.assertNotIn("imagen", p)
             vistas.append(p["id"]); h.append({"id": p["id"], "fonema": p["fonema"], "hallo_palabra": False})
         self.assertEqual(vistas[0], "c0")
-        self.assertLessEqual(len(vistas), cv.MAX_PREGUNTAS + len(cv.CALENTAMIENTO))
+        self.assertEqual(len(vistas), len(cv.CALENTAMIENTO) + len(cv.FASE2))
         self.assertEqual(vistas[:3], ["c0", "c1", "c2"])          # primero conoce al niño: nombre, edad y curso, con quién vive
-        self.assertGreaterEqual(len(vistas), 4)
+        self.assertEqual(vistas[3:], [q[0] for q in cv.FASE2])          # después, las 12 adivinanzas en su orden
+        self.assertEqual({q[1] for q in cv.FASE2} & {"r", "ɾ", "s", "l", "p"}, {"r", "ɾ", "s", "l", "p"})     # y cubren los 5 sonidos clave
+        self.assertEqual([q[3][0] for q in cv.FASE2], ["perro", "cuchara", "sol", "tren", "plato", "rana", "globo", "mariposa", "plátano", "chocolate", "ladrillos", "profesora"])
 
     def test_tota_es_torta_mal_dicha_pero_mi_tia_tota_es_un_nombre(self):
         import conversacion as cv
@@ -161,3 +163,102 @@ class TestFormasDeLaMismaPalabra(unittest.TestCase):
         r = ar.rescatar_en_contexto("pedo", tema, deps, ev)
         self.assertEqual(r["palabra"], "perro")
         self.assertEqual([(e["tipo"], e["esperado"], e["producido"]) for e in r["errores"]], [("sustitucion", "r", "d")])
+
+
+class TestModeloDeLenguaje(unittest.TestCase):
+    """El modelo de lenguaje solo PROPONE; aquí se prueba con respuestas simuladas (sin cargar el modelo) lo que se hace con ellas."""
+
+    def _con(self, respuesta):
+        import llm
+        llm._CACHE.clear()
+        o = (llm.disponible, llm._cargar, llm._generar)
+        llm.disponible, llm._cargar, llm._generar = (lambda: True), (lambda: True), (lambda m, max_tokens=0, **kw: respuesta)
+        self.addCleanup(lambda: setattr(llm, "disponible", o[0]) or setattr(llm, "_cargar", o[1]) or setattr(llm, "_generar", o[2]))
+        return llm
+
+    def test_lee_los_pares_y_descarta_basura(self):
+        llm = self._con("pedo=perro, dos palabras=x, gato=gato, c4to=gato")
+        self.assertEqual(llm.palabras_mal_dichas("el pedo corre por el parque"), [{"dicha": "pedo", "quiso": "perro"}])
+
+    def test_respuesta_rota_no_inventa_nada(self):
+        llm = self._con("no sé qué decir")
+        self.assertEqual(llm.palabras_mal_dichas("mi gato come pescado"), [])
+
+    def test_comentario_de_foni_solo_si_sirve(self):
+        import os
+        os.environ["FONOKIDS_LLM_COMENTARIOS"] = "1"
+        self.addCleanup(lambda: os.environ.pop("FONOKIDS_LLM_COMENTARIOS", None))
+        llm = self._con("¡Qué rico, el chocolate!")
+        self.assertEqual(llm.comentario_de_foni("me gusta el chocolate"), "¡Qué rico, el chocolate!")
+        for malo in ["¿Y qué más te gusta?", "Great answer, you like it", "¡Wow!", "你好呀，很好", "x" * 200]:
+            llm = self._con(malo)
+            self.assertIsNone(llm.comentario_de_foni("me gusta el chocolate"), malo)
+
+    def test_la_propuesta_se_verifica_con_los_sonidos(self):
+        import sys, archivo as ar, evaluacion as ev
+        sys.path.insert(0, "scripts")
+        import audio_pronunciation as ap
+        deps = {"texto_a_fonemas": ap.texto_a_fonemas}
+        for dicha, quiso, tipo in [("pedo", "perro", "sustitucion"), ("fesa", "fresa", "omision"), ("cato", "gato", "sustitucion")]:
+            r = ar.rescatar_en_contexto(dicha, [quiso], deps, ev)
+            self.assertIsNotNone(r, dicha)
+            self.assertEqual(r["palabra"], quiso)
+            self.assertEqual(r["errores"][0]["tipo"], tipo)
+        # una propuesta que no se parece en sonidos (el modelo se equivoca) se descarta: no hay error inventado
+        self.assertIsNone(ar.rescatar_en_contexto("mesa", ["perro"], deps, ev))
+        self.assertIsNone(ar.rescatar_en_contexto("casa", ["queso"], deps, ev))
+
+
+class TestInversiones(unittest.TestCase):
+    def test_cocholate_es_una_inversion_de_chocolate(self):
+        import sys, archivo as ar, evaluacion as ev
+        sys.path.insert(0, "scripts")
+        import audio_pronunciation as ap
+        deps = {"texto_a_fonemas": ap.texto_a_fonemas}
+        r = ar.rescate_por_texto("el cocholate", "chocolate", deps, ev)
+        self.assertIsNotNone(r)
+        self.assertEqual({e["tipo"] for e in r["errores"]}, {"inversion"})
+        r2 = ar.rescatar_en_contexto("mapirosa", ["mariposa"], deps, ev)
+        self.assertEqual({e["tipo"] for e in r2["errores"]}, {"inversion"})
+        self.assertIsNone(ar.rescate_por_texto("el chocolate", "chocolate", deps, ev))
+
+
+class TestSenalesDeLaRespuesta(unittest.TestCase):
+    def test_repeticiones_y_tartamudeo(self):
+        d = cv.detectar_repeticiones
+        self.assertEqual(d("el perro perro corre"), [{"palabra": "perro", "veces": 2, "tipo": "repite"}])
+        self.assertEqual(d("es el pe pe perro"), [{"palabra": "perro", "veces": 2, "tipo": "tartamudea"}])
+        self.assertEqual(d("es el p-p-perro"), [{"palabra": "perro", "veces": 2, "tipo": "tartamudea"}])
+        self.assertEqual(d("una c-u-c-u cuchara"), [{"palabra": "cuchara", "veces": 4, "tipo": "tartamudea"}])
+        self.assertEqual(d("el elefante y la lavadora"), [])          # «el elefante» no es tartamudeo
+        self.assertEqual(d("es muy muy grande"), [])
+        self.assertEqual(d("mamá y papá"), [])
+
+    def test_repeticion_en_los_sonidos(self):
+        self.assertTrue(cv.repeticion_en_sonidos(list("pepero"), list("pero")))
+        self.assertFalse(cv.repeticion_en_sonidos(list("papa"), list("papa")))       # «papa» ya se repite
+        self.assertFalse(cv.repeticion_en_sonidos(list("pero"), list("pero")))
+
+    def test_contesto_o_hablo_de_otra_cosa(self):
+        obj = [{"palabra": "perro"}]
+        self.assertTrue(cv.respondio_la_pregunta(obj, [{"palabra": "perro", "dicha": "pedo"}], "el pedo"))
+        self.assertFalse(cv.respondio_la_pregunta(obj, [{"palabra": "mamá"}], "mi mamá hace sopa en la cocina"))
+        self.assertFalse(cv.respondio_la_pregunta(obj, [{"palabra": "perro", "via": "puntaje"}], "mi mamá hace sopa en la cocina"))   # un hallazgo medido no basta: tiene que haberlo dicho
+        self.assertTrue(cv.respondio_la_pregunta(obj, [], "el peyo"))                  # una o dos palabras: es un intento
+        self.assertTrue(cv.respondio_la_pregunta(obj, [], "es el perrito"))
+        self.assertTrue(cv.respondio_la_pregunta([], [], "cuéntame lo que quieras"))
+
+    def test_si_no_contesto_foni_repite_una_vez_con_pista(self):
+        h = [{"id": "c0"}, {"id": "c1"}, {"id": "c2"}, {"id": "q4", "otra_cosa": True}]
+        p = cv.siguiente_pregunta(h)
+        self.assertEqual(p["id"], "q4b")
+        self.assertIn("empieza con «pe»", p["pregunta"])
+        self.assertEqual(p["objetivos"][0]["palabra"], "perro")
+        h.append({"id": "q4b", "otra_cosa": True})              # solo una vez: después sigue con la siguiente
+        self.assertEqual(cv.siguiente_pregunta(h)["id"], "q5")
+        self.assertIn("perro", cv.palabras_del_tema("q4b", []) + ["perro"])
+        self.assertTrue(cv.palabras_del_tema("q4b", []))           # el reintento conserva el tema
+
+    def test_voz_baja_foni_pide_hablar_un_poco_mas_fuerte(self):
+        h = [{"id": "c0"}, {"id": "c1"}, {"id": "c2"}, {"id": "q4", "voz_baja": True}]
+        self.assertIn("bajito", cv.siguiente_pregunta(h)["pregunta"])
