@@ -207,6 +207,7 @@ export default function ConversacionScreen() {
     micOnRef.current = true; setMicOn(true);          // cada charla empieza con el micrófono encendido
     setError("");
     setEscenario(esc); escenarioRef.current = esc; setChat([]); reintentoVozRef.current = {};
+    setHistorial([]); historialRef.current = []; setHallazgos([]); setFrases([]); setRespuestas([]); setPregunta(null); charlaPend.current = []; pendientesVideo.current = [];          // cada charla empieza de cero (antes arrastraba las estrellas de la anterior)
     try {
       await guardarConsentimiento(clave, "Sin casilla de autorización (registro automático de la sesión)", true, null);
       const s2 = (await nuevaSesion(clave, null)).sesion_id;

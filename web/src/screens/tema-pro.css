@@ -627,3 +627,10 @@ audio.db-resp { height: 36px; }
 .conv-pantalla .nino .nino-mic.apagado { background: #64748b !important; animation: none !important; }
 
 .conv-pantalla .nino .nino-mic.tocable { cursor: pointer !important; pointer-events: auto; }
+
+/* El círculo del micrófono ya no es un botón: se centra su contenido a mano */
+.conv-pantalla .nino .nino-mic { display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: center !important; text-align: center !important; gap: .6vh; }
+.conv-pantalla .nino .nino-mic b { display: block; width: 80%; text-align: center !important; line-height: 1.15; white-space: normal; }
+.conv-pantalla .nino .nino-mic span { display: block; text-align: center; }
+.conv-pantalla .nino .nino-mic .nino-ondas { display: flex !important; align-items: center; justify-content: center; margin: 0 auto; }
+.conv-pantalla .nino .nino-turno { display: flex !important; flex-direction: column !important; align-items: center !important; }

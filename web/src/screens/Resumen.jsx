@@ -407,10 +407,6 @@ export default function Resumen({ respuestas, hallazgos, nombre, palabras, archi
                       ))}
                     </div>
                   </div>
-                  <div className="db-caja db-alerta">
-                    <h4>🩺 ¿Cuándo consultar a un especialista?</h4>
-                    <p>{nMal >= 3 || imp.problemas.some((x) => x.errores >= 2) ? "Hay varios errores o un sonido que se repite: conviene que lo revise un fonoaudiólogo o terapeuta del lenguaje." : "Si en 3 o 4 semanas de práctica los errores siguen igual, consulta a un fonoaudiólogo."} Este informe es una guía de tamizaje, <b>no un diagnóstico</b>.</p>
-                  </div>
                   <p className="db-nota">🔁 Vuelve a evaluar en unas 2 semanas para ver el progreso.</p>
                 </>
               )}
