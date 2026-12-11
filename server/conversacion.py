@@ -47,8 +47,8 @@ _BANCO = [
 # Calentamiento: solo el saludo (el nombre). Después van 5 preguntas, cada una pide VARIAS palabras para tener más muestras de cada sonido.
 CALENTAMIENTO = [
     ("c0", None, "¡Hola! Yo soy Foni, tu amigo. ¿Y tú cómo te llamas?", [], "👋"),
-    ("c1", None, "¡Qué bonito nombre! ¿Cuántos años tienes? ¿En qué curso estás?", [], "🎂"),
-    ("c2", None, "¿Con quién vives? ¿Tienes hermanitos o alguna mascota?", [], "👨‍👩‍👧"),
+    ("c1", None, "¡Qué bonito nombre! ¿Cuántos años tienes?", [], "🎂"),
+    ("c2", None, "¿Con quién vives en tu casa?", [], "👨‍👩‍👧"),
 ]
 
 # FASE 2 de la charla: palabras con mucha carga fonética, en forma de adivinanza («completa la frase»). Cada una se pide una sola vez y en este orden; con ellas se ven
@@ -316,7 +316,7 @@ def _total_previsto(historial, hechos, flag):
 
 
 def _charla(historial):
-    """Charla abierta. Primero el saludo y conocer al niño (nombre, edad y curso, familia y mascota). Después la FASE 2: las 12 adivinanzas de FASE2, una vez cada una y en orden.
+    """Charla abierta. Primero el saludo y conocer al niño (nombre, edad y con quién vive). Después la FASE 2: las 12 adivinanzas de FASE2, una vez cada una y en orden.
     Es ADAPTATIVA: cuando el niño ya mostró un error en un sonido (por ejemplo, dice «pedo» por «perro»), se saltan las demás palabras de ese mismo sonido y se sigue con
     las de otros sonidos, para ver si tiene otros problemas. Sin imágenes: todo hablado."""
     hechos = {t.get("id") for t in historial}

@@ -126,7 +126,7 @@ class TestCharlaAbierta(unittest.TestCase):
             vistas.append(p["id"]); h.append({"id": p["id"], "fonema": p["fonema"], "hallo_palabra": False})
         self.assertEqual(vistas[0], "c0")
         self.assertEqual(len(vistas), len(cv.CALENTAMIENTO) + len(cv.FASE2))
-        self.assertEqual(vistas[:3], ["c0", "c1", "c2"])          # primero conoce al niño: nombre, edad y curso, con quién vive
+        self.assertEqual(vistas[:3], ["c0", "c1", "c2"])          # primero conoce al niño: nombre, edad y con quién vive
         self.assertEqual(vistas[3:], [q[0] for q in cv.FASE2])          # después, las 12 adivinanzas en su orden
         self.assertEqual({q[1] for q in cv.FASE2} & {"r", "ɾ", "s", "l", "p"}, {"r", "ɾ", "s", "l", "p"})     # y cubren los 5 sonidos clave
         self.assertEqual([q[3][0] for q in cv.FASE2], ["perro", "cuchara", "sol", "tren", "plato", "rana", "globo", "mariposa", "plátano", "chocolate", "ladrillos", "profesora"])

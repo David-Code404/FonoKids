@@ -307,7 +307,6 @@ export default function Resumen({ respuestas, hallazgos, nombre, palabras, archi
                               <span>Practica: escucha «{x.quiso || x.w}», {esVideoArchivos ? "míralo en el video y " : ""}repítelo 3 veces.</span>
                             </div>); })()}
                           <div className="db-falla-bt">
-                            <button onClick={() => { callar(); hablar(x.quiso || x.w, { forzar: true }); }}>🔊 Así se dice «{x.quiso || x.w}»</button>
                             {onIr && x.t != null && <button className="db-ver" onClick={() => onIr(x.t)}>▶ {verTxt} · {formatoTiempo(x.t)}</button>}
                           </div>
                         </div>
@@ -365,9 +364,6 @@ export default function Resumen({ respuestas, hallazgos, nombre, palabras, archi
                     </div>
                     <small>Los errores son «posibles»: es una guía para el profesional, no un diagnóstico.</small>
                   </div>
-                  {onPracticar && mejorar.length > 1 && (
-                    <button className="db-practicar" onClick={() => onPracticar(armarPractica(mejorar.slice(0, 4), 2))}>🎮 Practicar todas</button>
-                  )}
                   {errores.map((f, i) => (
                     <div key={i} className={`db-err ${f.clase}`}>
                       <div className="db-err-cab"><b>{f.imagen} {f.palabra}</b><span className="db-tipo">{f.tipo || "A revisar"}</span>{f.sonido && <span className="db-chip">Sonido {f.sonido}</span>}</div>
@@ -376,7 +372,6 @@ export default function Resumen({ respuestas, hallazgos, nombre, palabras, archi
                       {(f.bocaCerrada || f.murmullo) && <p className="db-boca-av">👄 {f.bocaCerrada ? "La cámara no vio mover los labios: dijo la palabra con la boca cerrada." : "Abrió muy poco la boca (murmuró)."}</p>}
                       {f.pista && <div className="db-solucion"><b>💡 Cómo solucionarlo</b><span>{f.pista.parte}: {f.pista.texto}</span><span>Escucha «{f.palabra}» bien dicha y repítela 3 veces, despacio.</span></div>}
                       <div className="db-falla-bt">
-                        <button onClick={() => { callar(); hablar(f.palabra, { forzar: true }); }}>🔊 Así se dice «{f.palabra}»</button>
                         {onIr && f.t0 !== null && <button className="db-ver" onClick={() => verEnVideo(f.t0)}>▶ {verTxt}</button>}
                       </div>
                       {grabaciones.length > 0 && f.hs[0] && (
@@ -411,25 +406,6 @@ export default function Resumen({ respuestas, hallazgos, nombre, palabras, archi
                         </div>
                       ))}
                     </div>
-                    {onPracticar && <button className="db-practicar" onClick={() => onPracticar(armarPractica(mejorar.slice(0, 4), 2))}>🎮 Practicar ahora</button>}
-                  </div>
-                  <div className="db-caja">
-                    <h4>📅 Cuánto y cómo</h4>
-                    <ul className="db-lista">
-                      <li><b>5 minutos al día</b>, mejor 3 o 4 veces por semana, que una hora un solo día.</li>
-                      <li>Practicar <b>jugando</b>: sin presión, felicitando cada intento y sin decir «mal».</li>
-                      <li>Un sonido a la vez: no pasar al siguiente hasta que el primero salga fácil.</li>
-                      <li>Oír la palabra bien dicha (botón «Así se dice») antes de repetirla.</li>
-                      {esVideoArchivos && filas.filter((f) => f.bocaCerrada || f.murmullo).length > 0 && <li><b>Abrir más la boca</b> al hablar: en el video se vio la boca casi cerrada en algunas palabras.</li>}
-                    </ul>
-                  </div>
-                  <div className="db-caja">
-                    <h4>👨‍👩‍👧 Para la familia y el docente</h4>
-                    <ul className="db-lista">
-                      <li>No corregir de golpe: repetir la palabra bien dicha con naturalidad («¡Sí, el perro!»).</li>
-                      <li>Hablarle despacio y de frente para que vea la boca.</li>
-                      <li>Leer cuentos y cantar juntos: ayuda a oír y repetir los sonidos.</li>
-                    </ul>
                   </div>
                   <div className="db-caja db-alerta">
                     <h4>🩺 ¿Cuándo consultar a un especialista?</h4>

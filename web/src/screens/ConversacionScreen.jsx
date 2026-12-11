@@ -58,6 +58,8 @@ export default function ConversacionScreen() {
   const [grabando, setGrabando] = useState(false);
   const [frases, setFrases] = useState([]);           // la charla: cada frase que dijo el niño con el resultado de cada palabra
   const [respuestas, setRespuestas] = useState([]);       // por cada imagen: palabra, audio y video de la respuesta (para el informe)
+  const charlaPend = useRef([]);                            // respuestas de la charla guardadas para analizarlas al final
+  const [analisisTxt, setAnalisisTxt] = useState("");
   const pendientesVideo = useRef([]);                       // análisis de video que siguen corriendo en segundo plano
   const [terminandoVideo, setTerminandoVideo] = useState(false);
   const [verPista, setVerPista] = useState(false);       // el niño pidió una pista para esta imagen
@@ -202,6 +204,7 @@ export default function ConversacionScreen() {
   });
 
   async function empezar(esc) {
+    micOnRef.current = true; setMicOn(true);          // cada charla empieza con el micrófono encendido
     setError("");
     setEscenario(esc); escenarioRef.current = esc; setChat([]); reintentoVozRef.current = {};
     try {
@@ -245,9 +248,7 @@ export default function ConversacionScreen() {
     const fin = () => { setHablando(false); cortarInterrupcion(); if (despues && !hecho) { hecho = true; despues(); } };
     // Charla en tiempo real: si el niño empieza a hablar mientras Foni habla, Foni se calla y lo escucha enseguida.
     hablar(texto, { forzar: true, alTerminar: fin, alFallar: fin });
-    if (micOnRef.current && continuoRef.current && streamRef.current && !grabandoRef.current) {
-      vigilarInterrupcion(() => { callar(); setHablando(false); if (micOnRef.current && !grabandoRef.current && !procesandoRef.current) responder(); });
-    }
+    // (Foni no se corta si el niño habla encima: su propia voz por los parlantes la interrumpía a media frase. Siempre termina de hablar y después escucha.)
     setTimeout(fin, Math.min(30000, 4000 + texto.length * 140));     // solo por si el navegador no avisa que terminó: nunca debe cortar a Foni a media frase
   }
 
@@ -355,7 +356,7 @@ export default function ConversacionScreen() {
     practicaRef.current = lista; setPractica(lista); introHechaRef.current = false; reintentoRef.current = {}; setIntro(null);
     borrarInforme();
     setHallazgos([]); setRespuestas([]); setHistorial([]); setInfoArchivo(null); setArchivo(null); setPregunta(null); setChat([]);
-    pendientesVideo.current = [];
+    pendientesVideo.current = []; charlaPend.current = [];
     temaRef.current = Math.floor(Math.random() * 3);
     try {
       setFase("conversando");
@@ -363,7 +364,26 @@ export default function ConversacionScreen() {
     } catch { practicaRef.current = null; setPractica(null); setFase("fin"); }
   }
 
+  // Al final de la charla se analiza todo lo guardado, una respuesta tras otra (voz, palabras, boca), y recién ahí se arma el informe.
+  async function procesarCharla() {
+    const lista = charlaPend.current; charlaPend.current = [];
+    for (let k = 0; k < lista.length; k++) {
+      const { p, blob, videoListo } = lista[k];
+      setAnalisisTxt(`Analizando lo que dijiste: ${k + 1} de ${lista.length}`);
+      try {
+        const vid = await videoListo.catch(() => null);
+        const r = await conversacionTurno(blob, { nombre: clave, sesionId: sesion, preguntaId: p.id, fonema: p.fonema || "", objetivos: p.objetivos, video: vid });
+        if (!r.transcripcion || r.calidad_ok === false) continue;
+        if (p.id === "c0") { const n = sacarNombre(r.transcripcion); setNombreDicho(n); nombreRef.current = n; }
+        if (p.id !== "c0") setFrases((f) => [...f, { pregunta: p.pregunta, texto: r.transcripcion, palabras: r.frase_palabras || [], perfil: p.id === "c1" || p.id === "c2", medio: vid || blob, senales: r.senales || null, reintento: !!p.reintento }]);
+        await registrarHallazgos(p, r, videoListo);
+      } catch { /* una respuesta que falla no frena el resto */ }
+    }
+    setAnalisisTxt("");
+  }
+
   function terminar() {
+    pendientesVideo.current.push(procesarCharla());
     continuoRef.current = false;
     callar();
     detenerVigilancia();
@@ -419,8 +439,9 @@ export default function ConversacionScreen() {
     try {
       const vt = streamRef.current.getVideoTracks?.() || [];
       if (vt.length && window.MediaRecorder) {
-        const tipo = ["video/webm;codecs=vp8", "video/webm", "video/mp4"].find((t) => MediaRecorder.isTypeSupported(t));
-        const mr = new MediaRecorder(new MediaStream(vt), tipo ? { mimeType: tipo } : undefined);
+        const tipo = ["video/webm;codecs=vp8,opus", "video/webm", "video/mp4"].find((t) => MediaRecorder.isTypeSupported(t));
+        const at = streamRef.current.getAudioTracks?.() || [];          // el video lleva también la voz: en el informe se oye lo que dijo
+        const mr = new MediaRecorder(new MediaStream([...vt, ...at]), tipo ? { mimeType: tipo } : undefined);
         mr.ondataavailable = (e) => { if (e.data?.size) videoChunksRef.current.push(e.data); };
         mr.start();
         videoRecRef.current = mr;
@@ -463,6 +484,7 @@ export default function ConversacionScreen() {
       }
     })().catch(() => {});
     pendientesVideo.current.push(tarea);
+    return tarea;
   }
 
   async function listo() {
@@ -487,30 +509,9 @@ export default function ConversacionScreen() {
     if (p.charla) {
       if (!huboVozRef.current) { manejarSilencio(); return; }
       silenciosRef.current = 0;
-      const tarea = (async () => {
-        const vid = await videoListo.catch(() => null);
-        const r = await conversacionTurno(blob, { nombre: clave, sesionId: sesion, preguntaId: p.id, fonema: p.fonema || "", objetivos: p.objetivos, video: vid });
-        if (!r.transcripcion || r.calidad_ok === false) return null;
-        setHistorial((h) => h.map((t) => (t.id === p.id ? { ...t, hallo_palabra: r.hallo_palabra, dijo_no: r.dijo_no } : t)));
-        if (p.id !== "c0") videoListo.then((v) => setFrases((f) => [...f, { pregunta: p.pregunta, texto: r.transcripcion, palabras: r.frase_palabras || [], perfil: p.id === "c1" || p.id === "c2", medio: v || blob, senales: r.senales || null, reintento: !!p.reintento }]));
-        if (p.id === "c0") { const n = sacarNombre(r.transcripcion); setNombreDicho(n); nombreRef.current = n; }
-        registrarHallazgos(p, r, videoListo);
-        return r;
-      })().catch(() => null);
-      pendientesVideo.current.push(tarea);
-      // Se espera un momento (hasta 2,5 s, sin mostrar «Pensando») a lo que entendió Foni, para comentarlo como un médico que te escucha: «¡Ah, perro y gato!».
-      // Si el análisis tarda más, Foni sigue sin esperarlo y el resultado se agrega cuando llegue.
-      setHablando(true);
-      let r0 = await Promise.race([tarea, new Promise((ok) => setTimeout(() => ok(undefined), 4500))]);
-      setHablando(false);
-      // Si Foni oyó bien, lo dice y sigue. Si NO oyó bien (se oyó voz pero no se entendió, o habló muy bajito) se lo dice y le pide repetir; es una sola vez por pregunta,
-      // después sigue igual para no cansar al niño.
-      const yaRepitio = reintentoVozRef.current[p.id];
-      if (r0 === null) {
-        if (!yaRepitio) { reintentoVozRef.current[p.id] = true; setMensaje(""); decir("No te escuché bien. ¿Me lo dices otra vez?", escucharLuego()); return; }
-        r0 = undefined;
-      }
-      const nuevoC = [...historialRef.current, { id: p.id, fonema: p.fonema, hallo_palabra: r0 ? r0.hallo_palabra : true, dijo_no: !!(r0 && r0.dijo_no), menciono: r0?.menciono || [], comentario: r0?.comentario || null, otra_cosa: !!r0?.senales?.otra_cosa, voz_baja: false, con_error: erroresDe(r0).length > 0, error_en: erroresDe(r0) }];    // el aviso de voz baja ya se dijo repitiendo la pregunta: no se vuelve a decir delante de la siguiente
+      // La charla SOLO ESCUCHA: cada respuesta (audio y video) se guarda y Foni sigue enseguida. El análisis completo se hace al final (procesarCharla), para no hacer esperar.
+      charlaPend.current.push({ p, blob, videoListo });
+      const nuevoC = [...historialRef.current, { id: p.id, fonema: p.fonema, hallo_palabra: true, dijo_no: false, menciono: [], comentario: null, otra_cosa: false, voz_baja: false, con_error: false, error_en: [] }];
       historialRef.current = nuevoC;
       setHistorial(nuevoC);
       setMensaje("");
@@ -680,7 +681,8 @@ export default function ConversacionScreen() {
           <h2>Analizando la conversación</h2>
           <p className="conv-premio">{"⭐".repeat(Math.min(historial.length, 6))} ¡Gracias por conversar{nombreDicho ? `, ${nombreDicho}` : ""}! {historial.length >= 5 ? "🏅 Insignia: Gran conversador" : "🏅 Insignia: Buen comienzo"}</p>
           <div className="conv-barra" role="progressbar" aria-valuenow={progreso} aria-valuemin={0} aria-valuemax={100}><div style={{ width: `${progreso}%` }} /></div>
-          <p className="conv-porcentaje">{progreso} % · {progreso >= 100 ? (terminandoVideo ? "terminando de analizar el video de la boca…" : "listo") : `quedan unos ${segundos} s`}</p>
+          <p className="conv-porcentaje">{progreso >= 100 ? (analisisTxt || (terminandoVideo ? "terminando de analizar el video de la boca…" : "listo")) : `${progreso} %`}</p>
+          {analisisTxt && <p className="conv-nota">Esto tarda un poco: se revisa cada palabra, el sonido y la boca. No cierres esta página.</p>}
           <ul className="conv-pasos">
             {pasos.map(([desde, texto]) => (
               <li key={texto} className={progreso >= desde + 15 ? "hecho" : progreso >= desde ? "activo" : ""}>

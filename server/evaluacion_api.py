@@ -39,6 +39,9 @@ FUSION_PROB_CLASIF = 0.8
 FUSION_GOP_OK = -2.5
 
 
+ANALIZAR_TODO_EL_CONTEXTO = False      # True: califica también cada palabra suelta de la frase; False: solo las palabras pedidas
+
+
 def _subir_volumen(onda, ruta, objetivo=0.7, max_ganancia=60.0):
     """Sube el volumen de una respuesta hablada (pico a `objetivo`) sin pasar de `max_ganancia` veces, y la guarda en `ruta` como wav de 16 kHz.
     Devuelve la onda ya amplificada. Si la señal es casi silencio no la toca."""
@@ -386,7 +389,8 @@ def registrar(app, deps):
                     print(f"[AVISO] No se pudo medir el puntaje de la palabra pedida ({e}).", flush=True)
             # Además de las palabras esperadas, se analizan TODAS las palabras que dijo el niño (como en el análisis de una grabación):
             # si dijo mal una palabra que no era la pedida, también cuenta.
-            if calidad["ok"] and pregunta_id != "c0":          # (la respuesta al nombre no se evalúa)
+            # Solo se califican las palabras de la adivinanza (la pedida y su versión mal dicha); el resto de la frase («eso es un…») solo sirve para entender el contexto.
+            if ANALIZAR_TODO_EL_CONTEXTO and calidad["ok"] and pregunta_id != "c0":          # (la respuesta al nombre no se evalúa)
                 try:
                     import archivo as _ar
                     ya = {cv._sin_tildes(h["palabra"]) for h in hallazgos}
