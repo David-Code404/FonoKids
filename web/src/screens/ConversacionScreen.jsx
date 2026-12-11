@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createAudioRecorder } from "../audioRecorder.js";
-import { callar, hablar, hablarPalabraClara } from "../voz.js";
+import { callar, hablar, hablarPalabraClara, vozSonando } from "../voz.js";
 import { getServerUrl, getHealth, predictVideo } from "../api.js";
 import {
   analizarArchivo, conversacionSiguiente, conversacionTurno, estadoEval, guardarConsentimiento, nuevaSesion, verConsentimiento,
@@ -19,7 +19,7 @@ const UMBRAL_VOZ = 0.008;          // volumen (0 a 1) desde el que se considera 
 const SILENCIO_MS = 2800;         // el micrófono se cierra solo después de este silencio. Un niño se detiene a pensar en medio de la frase: hay que esperarlo
 const HABLA_MIN_MS = 800;         // no se corta antes de haber oído al menos esto de voz
 const ESPERA_VOZ_MS = 10000;      // si en este tiempo no habla (no hay voz), Foni dice algo; mientras tanto espera callada
-const INTERRUMPE_MS = 250;        // si el niño habla mientras Foni habla, Foni se calla y lo escucha (como en el modo de voz de Gemini)
+const INTERRUMPE_MS = 700;       // si el niño habla mientras Foni habla, Foni se calla y lo escucha (como en el modo de voz de Gemini)
 const AVENTURAS = {
   selva: { nombre: "La selva", emoji: "🌴" },
   oceano: { nombre: "El océano", emoji: "🌊" },
@@ -249,12 +249,17 @@ export default function ConversacionScreen() {
     const fin = () => { setHablando(false); cortarInterrupcion(); if (despues && !hecho) { hecho = true; despues(); } };
     // Charla en tiempo real: si el niño empieza a hablar mientras Foni habla, Foni se calla y lo escucha enseguida.
     hablar(texto, { forzar: true, alTerminar: fin, alFallar: fin });
-    // (Foni no se corta si el niño habla encima: su propia voz por los parlantes la interrumpía a media frase. Siempre termina de hablar y después escucha.)
-    setTimeout(fin, Math.min(30000, 4000 + texto.length * 140));     // solo por si el navegador no avisa que terminó: nunca debe cortar a Foni a media frase
+    // Foni dice la frase COMPLETA; solo se calla si el niño de verdad habla encima (voz fuerte y sostenida, y no en el primer segundo, para que su propia voz por los parlantes no la corte).
+    if (micOnRef.current) setTimeout(() => { if (!hecho && vozSonando()) vigilarInterrupcion(() => { if (!hecho) { callar(); fin(); } }); }, 1200);
+    // Solo por si el navegador no avisa que terminó. Nunca corta a Foni: si todavía suena (o se está preparando su voz), espera a que acabe la frase completa.
+    const vigila = () => { if (vozSonando()) setTimeout(vigila, 500); else fin(); };
+    setTimeout(vigila, Math.min(30000, 4000 + texto.length * 140));
   }
 
   function escucharLuego(ms = 200) {
-    return () => setTimeout(() => { if (continuoRef.current && !grabandoRef.current && !procesandoRef.current) responder(); }, ms);
+    // El micrófono se abre solo cuando Foni terminó de hablar: así la frase siempre sale completa y nada la corta.
+    const intentar = () => { if (vozSonando()) { setTimeout(intentar, 300); return; } if (continuoRef.current && !grabandoRef.current && !procesandoRef.current) responder(); };
+    return () => setTimeout(intentar, ms);
   }
 
   // Interruptor del micrófono: encendido, Foni escucha siempre (incluso mientras habla); apagado, no escucha hasta que se vuelva a encender.
@@ -288,7 +293,7 @@ export default function ConversacionScreen() {
         let suma = 0;
         for (const v of buf) { const x = (v - 128) / 128; suma += x * x; }
         const rms = Math.sqrt(suma / buf.length);
-        seguidos = rms > 0.05 ? seguidos + 1 : 0;           // más exigente que para escuchar: la voz de Foni por los parlantes no debe cortarla
+        seguidos = rms > 0.06 ? seguidos + 1 : 0;          // más exigente que para escuchar: la voz de Foni por los parlantes no debe cortarla
         if (seguidos * 90 >= INTERRUMPE_MS) { cortarInterrupcion(); alHablar(); }
       }, 90);
       interrumpeRef.current = { id, ctx };
@@ -410,7 +415,7 @@ export default function ConversacionScreen() {
       const an = ctx.createAnalyser(); an.fftSize = 1024;
       ctx.createMediaStreamSource(new MediaStream(pistas)).connect(an);
       const buf = new Uint8Array(an.fftSize);
-      const t0 = Date.now(); let hablo = false, ultimaVoz = t0, iniVoz = 0, piso = 0, n = 0;
+      const t0 = Date.now(); let hablo = false, ultimaVoz = t0, iniVoz = 0, piso = 0, n = 0, vozMs = 0;
       const id = setInterval(() => {
         an.getByteTimeDomainData(buf);
         let suma = 0;
@@ -422,8 +427,12 @@ export default function ConversacionScreen() {
         // la «e» alargada de quien piensa) la frase sigue; solo cuenta como silencio lo que está al nivel del ruido.
         if (!hablo && n < 5) { piso = (piso * n + rms) / (n + 1); n += 1; }
         const habla = Math.max(UMBRAL_VOZ, piso * 3), suave = Math.max(UMBRAL_VOZ * 0.5, piso * 1.6);
-        if (rms > habla) { if (!hablo) iniVoz = ahora; hablo = true; huboVozRef.current = true; ultimaVoz = ahora; }
-        else if (hablo && rms > suave) ultimaVoz = ahora;
+        // Un ruido suelto (un golpe, una tos, el aire) no cuenta como respuesta: hace falta voz sostenida (unos 0,4 s en total). Si no, se sigue esperando y NO se pasa a la siguiente.
+        if (rms > habla) {
+          vozMs += 90;
+          if (!hablo && vozMs >= 360) { hablo = true; iniVoz = ahora - vozMs; huboVozRef.current = true; }
+          if (hablo) ultimaVoz = ahora;
+        } else if (hablo && rms > suave) ultimaVoz = ahora;
         if (!grabandoRef.current) return;
         if (hablo && ahora - ultimaVoz > SILENCIO_MS && ahora - iniVoz > HABLA_MIN_MS) listo();
         else if (!hablo && ahora - t0 > ESPERA_VOZ_MS) listo();

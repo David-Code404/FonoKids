@@ -18,6 +18,11 @@ export function ponerVoz(activa) {
   oyentes.forEach((f) => f(activa));
 }
 
+// ¿Foni está hablando (o preparando su voz) ahora mismo? Sirve para no abrir el micrófono ni pasar a lo siguiente hasta que termine la frase completa.
+export function vozSonando() {
+  return !!audioActual && Date.now() - inicioActual < 40000;
+}
+
 export function alCambiarVoz(f) {
   oyentes.add(f);
   return () => oyentes.delete(f);
@@ -112,7 +117,7 @@ export function hablar(texto, { forzar = false, fuerte = false, alTerminar = nul
     inicioActual = Date.now();
     // Si el servidor no responde, Fofo se queda callada: nunca usa la voz robótica del navegador.
     a.onerror = () => { if (audioActual === a) audioActual = null; };
-    if (alTerminar) a.onended = () => { if (audioActual === a) { audioActual = null; textoActual = null; alTerminar(); } };
+    a.onended = () => { if (audioActual === a) { audioActual = null; textoActual = null; if (alTerminar) alTerminar(); } };
     a.play().catch((e) => {
       if (audioActual === a) audioActual = null;
       // El navegador bloquea el audio hasta que el niño toca algo: se guarda la última frase y suena en el primer toque.
