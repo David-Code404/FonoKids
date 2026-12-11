@@ -75,6 +75,4 @@ cd web && npm test                 # aplicación web (18 pruebas)
 
 El modelo de cara completa se entrena con los cuadernos de `Colab/`: primero `Extraer_Cara_Completa_FonoKids.ipynb` y luego `Entrenar_Cara_Completa_FonoKids.ipynb` (50 épocas, 80/20 estratificado, semilla 42). El clasificador de audio se entrena con `scripts/train_audio_classifier.py`.
 
-## Estado
 
-Versión de prueba para tamizaje. Los umbrales deben calibrarse con más niños, el contenido debe revisarlo un especialista y los resultados no sustituyen la evaluación de un fonoaudiólogo.
